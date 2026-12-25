@@ -59,6 +59,12 @@ char *uulan_mobile_config_load(void);
 /// Saves config.json from UTF-8 JSON (partial fields fall back to defaults via serde(default)).
 bool uulan_mobile_config_save(const char *json);
 
+/// Sets the active language preference (0 = System, 1 = Zh, 2 = En).
+void uulan_mobile_set_language(uint8_t code);
+
+/// Sets the host OS system language fallback (true = English, false = Simplified Chinese).
+void uulan_mobile_set_system_lang(bool is_en);
+
 /// Keys (uulan_core::keymap): a platform's key code -> PC Set-1 scancode (0xE0xx = extended),
 /// 0 if none. A USB HID keyboard usage (iOS UIKeyboardHIDUsage):
 uint16_t uulan_key_from_hid(uint16_t usage);

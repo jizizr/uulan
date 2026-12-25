@@ -45,7 +45,9 @@ const ID_CLOSE: i32 = IDCANCEL.0;
 const SELECTED_FOCUSED: LIST_VIEW_ITEM_STATE_FLAGS = LIST_VIEW_ITEM_STATE_FLAGS(LVIS_SELECTED.0 | LVIS_FOCUSED.0);
 
 /// The top level, as the path box shows it.
-const TOP: &str = "对方电脑";
+fn top_label() -> &'static str {
+    uulan_core::i18n::tr("对方电脑", "Remote PC")
+}
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     COLORREF(r as u32 | (g as u32) << 8 | (b as u32) << 16)
@@ -272,8 +274,10 @@ unsafe fn create(owner: HWND, link: FileLink, title: &str, dark: bool, on_downlo
             CreateWindowExW(ex, class, text, WINDOW_STYLE(style) | WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd, HMENU(id as isize as *mut _), hinst, None)
         };
         let button = BS_PUSHBUTTON as u32 | WS_TABSTOP.0;
-        let up = child(w!("BUTTON"), w!("↑ 上一级"), button, WINDOW_EX_STYLE(0), ID_UP)?;
-        let refresh = child(w!("BUTTON"), w!("刷新"), button, WINDOW_EX_STYLE(0), ID_REFRESH)?;
+        let up_text = HSTRING::from(uulan_core::i18n::tr("↑ 上一级", "↑ Up"));
+        let refresh_text = HSTRING::from(uulan_core::i18n::tr("刷新", "Refresh"));
+        let up = child(w!("BUTTON"), PCWSTR(up_text.as_ptr()), button, WINDOW_EX_STYLE(0), ID_UP)?;
+        let refresh = child(w!("BUTTON"), PCWSTR(refresh_text.as_ptr()), button, WINDOW_EX_STYLE(0), ID_REFRESH)?;
         let field_border = if dark { WINDOW_EX_STYLE(0) } else { WS_EX_CLIENTEDGE };
         let path = child(w!("EDIT"), w!(""), ES_AUTOHSCROLL as u32 | WS_TABSTOP.0 | if dark { WS_BORDER.0 } else { 0 }, field_border, ID_PATH)?;
         let list = child(
@@ -284,8 +288,10 @@ unsafe fn create(owner: HWND, link: FileLink, title: &str, dark: bool, on_downlo
             ID_LIST,
         )?;
         let status = child(w!("STATIC"), w!(""), SS_STATUS, WINDOW_EX_STYLE(0), ID_STATUS)?;
-        let download = child(w!("BUTTON"), w!("下载到本机"), BS_DEFPUSHBUTTON as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_DOWNLOAD)?;
-        let close = child(w!("BUTTON"), w!("关闭"), button, WINDOW_EX_STYLE(0), ID_CLOSE)?;
+        let dl_text = HSTRING::from(uulan_core::i18n::tr("下载到本机", "Download"));
+        let close_text = HSTRING::from(uulan_core::i18n::tr("关闭", "Close"));
+        let download = child(w!("BUTTON"), PCWSTR(dl_text.as_ptr()), BS_DEFPUSHBUTTON as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), ID_DOWNLOAD)?;
+        let close = child(w!("BUTTON"), PCWSTR(close_text.as_ptr()), button, WINDOW_EX_STYLE(0), ID_CLOSE)?;
 
         SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, WPARAM(0), LPARAM((LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER) as isize));
         let mut fi = SHFILEINFOW::default();
@@ -297,7 +303,12 @@ unsafe fn create(owner: HWND, link: FileLink, title: &str, dark: bool, on_downlo
             SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES,
         );
         SendMessageW(list, LVM_SETIMAGELIST, WPARAM(LVSIL_SMALL as usize), LPARAM(images as isize));
-        for (i, (name, width, right)) in [("名称", 360, false), ("修改日期", 150, false), ("大小", 100, true)].into_iter().enumerate() {
+        let cols = [
+            (uulan_core::i18n::tr("名称", "Name"), 360, false),
+            (uulan_core::i18n::tr("修改日期", "Modified"), 150, false),
+            (uulan_core::i18n::tr("大小", "Size"), 100, true),
+        ];
+        for (i, (name, width, right)) in cols.into_iter().enumerate() {
             let mut text: Vec<u16> = name.encode_utf16().chain([0]).collect();
             let col = LVCOLUMNW {
                 mask: LVCF_TEXT | LVCF_WIDTH | LVCF_FMT,
@@ -431,7 +442,7 @@ impl Browser {
         self.seq.set(seq);
         self.loading.set(true);
         *self.select.borrow_mut() = select;
-        self.set_status("正在读取…", false);
+        self.set_status(uulan_core::i18n::tr("正在读取…", "Loading…"), false);
         self.update();
         let (link, slot, hwnd) = (self.link.borrow().clone(), self.slot.clone(), self.hwnd.0 as isize);
         let _ = std::thread::Builder::new().name("files-browse".into()).spawn(move || {
@@ -471,7 +482,7 @@ impl Browser {
 
     fn show_path(&self) {
         let cur = self.cur.borrow();
-        let text = if cur.dir.is_empty() { TOP } else { cur.dir.as_str() };
+        let text = if cur.dir.is_empty() { top_label() } else { cur.dir.as_str() };
         unsafe {
             let _ = SetWindowTextW(self.path, &HSTRING::from(text));
         }
@@ -482,7 +493,7 @@ impl Browser {
         let mut buf = [0u16; 2048];
         let n = unsafe { GetWindowTextW(self.path, &mut buf) } as usize;
         let typed = String::from_utf16_lossy(&buf[..n]).trim().trim_matches('"').to_string();
-        self.go(if typed == TOP { String::new() } else { typed }, None);
+        self.go(if typed == top_label() || typed == "对方电脑" || typed == "Remote PC" { String::new() } else { typed }, None);
         unsafe {
             let _ = SetFocus(self.list);
         }
@@ -561,8 +572,20 @@ impl Browser {
         }
         let first = self.rows.borrow().iter().find(|r| r.e.path == paths[0]).map(|r| r.e.name.clone()).unwrap_or_default();
         let label = match paths.len() {
-            1 => format!("「{first}」"),
-            n => format!("「{first}」等 {n} 项"),
+            1 => {
+                if uulan_core::i18n::is_en() {
+                    format!("\"{first}\"")
+                } else {
+                    format!("「{first}」")
+                }
+            }
+            n => {
+                if uulan_core::i18n::is_en() {
+                    format!("\"{first}\" and {} more", n - 1)
+                } else {
+                    format!("「{first}」等 {n} 项")
+                }
+            }
         };
         if self.link.borrow().download(paths) {
             (self.on_download)(label);
@@ -570,7 +593,13 @@ impl Browser {
                 let _ = DestroyWindow(self.hwnd);
             }
         } else {
-            self.set_status("文件传输连接已断开，请关掉这个窗口再打开一次", true);
+            self.set_status(
+                uulan_core::i18n::tr(
+                    "文件传输连接已断开，请关掉这个窗口再打开一次",
+                    "File transfer disconnected. Close and reopen this window.",
+                ),
+                true,
+            );
         }
     }
 
@@ -597,12 +626,22 @@ impl Browser {
             return;
         }
         let text = if picked.is_empty() {
-            format!("{} 项", rows.len())
+            if uulan_core::i18n::is_en() {
+                format!("{} items", rows.len())
+            } else {
+                format!("{} 项", rows.len())
+            }
         } else {
             let files: Vec<&&Row> = picked.iter().filter(|r| r.e.kind == EntryKind::File).collect();
             let bytes: u64 = files.iter().map(|r| r.e.size).sum();
             if files.len() == picked.len() {
-                format!("{} 项，已选 {} 项（{}）", rows.len(), picked.len(), size(bytes))
+                if uulan_core::i18n::is_en() {
+                    format!("{} items, {} selected ({})", rows.len(), picked.len(), size(bytes))
+                } else {
+                    format!("{} 项，已选 {} 项（{}）", rows.len(), picked.len(), size(bytes))
+                }
+            } else if uulan_core::i18n::is_en() {
+                format!("{} items, {} selected", rows.len(), picked.len())
             } else {
                 format!("{} 项，已选 {} 项", rows.len(), picked.len())
             }

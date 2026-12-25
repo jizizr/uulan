@@ -50,8 +50,8 @@ RequestExecutionLevel admin
 !include FileFunc.nsh
 
 Name "uulan"
-Caption "uulan ${VERSION} 安装"
-UninstallCaption "卸载 uulan"
+Caption "$(SetupCaption)"
+UninstallCaption "$(UninstallCaptionText)"
 BrandingText "uulan ${VERSION}"
 OutFile "${OUTFILE}"
 InstallDir "$PROGRAMFILES64\uulan"
@@ -64,7 +64,7 @@ VIFileVersion "${VERSION}.0"
 Var Relaunch   ; 1: a user's uulan was running before the update
 Var Relaunched ; 1: it was started again
 Var OldDir     ; where uulan is installed, before this setup ("": not installed)
-Var DirText    ; the 安装位置 page's text
+Var DirText    ; the directory page's text
 
 ; ---- pages ------------------------------------------------------------------------------
 
@@ -72,10 +72,8 @@ Var DirText    ; the 安装位置 page's text
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
 
-!define MUI_WELCOMEPAGE_TITLE "安装 uulan ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "uulan 是局域网里用的远程桌面，Windows 和 macOS 可以互相控制。$\r$\n$\r$\n\
-已经装过时，这一步就是更新：设置和上次的选择都会保留。$\r$\n$\r$\n\
-安装时会关闭正在运行的 uulan，正在进行的远程会话会断开；原来开着的 uulan 装好后会自动重新启动。"
+!define MUI_WELCOMEPAGE_TITLE "$(WelcomeTitle)"
+!define MUI_WELCOMEPAGE_TEXT "$(WelcomeText)"
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
 !define MUI_DIRECTORYPAGE_TEXT_TOP "$DirText"
@@ -83,7 +81,7 @@ Var DirText    ; the 安装位置 page's text
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "运行 uulan"
+!define MUI_FINISHPAGE_RUN_TEXT "$(FinishRunText)"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 !insertmacro MUI_PAGE_FINISH
@@ -92,6 +90,86 @@ Var DirText    ; the 安装位置 page's text
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+; ---- localized strings -------------------------------------------------------------------
+
+LangString SetupCaption ${LANG_SIMPCHINESE} "uulan ${VERSION} 安装"
+LangString SetupCaption ${LANG_ENGLISH} "uulan ${VERSION} Setup"
+LangString UninstallCaptionText ${LANG_SIMPCHINESE} "卸载 uulan"
+LangString UninstallCaptionText ${LANG_ENGLISH} "Uninstall uulan"
+
+LangString WelcomeTitle ${LANG_SIMPCHINESE} "安装 uulan ${VERSION}"
+LangString WelcomeTitle ${LANG_ENGLISH} "Install uulan ${VERSION}"
+LangString WelcomeText ${LANG_SIMPCHINESE} "uulan 是局域网里用的远程桌面，Windows 和 macOS 可以互相控制。$\r$\n$\r$\n\
+已经装过时，这一步就是更新：设置和上次的选择都会保留。$\r$\n$\r$\n\
+安装时会关闭正在运行的 uulan，正在进行的远程会话会断开；原来开着的 uulan 装好后会自动重新启动。"
+LangString WelcomeText ${LANG_ENGLISH} "uulan is a low-latency LAN remote desktop connecting Windows and macOS computers.$\r$\n$\r$\n\
+If already installed, this updates it in place and preserves your settings and previous choices.$\r$\n$\r$\n\
+Any running copy of uulan will close during installation (active sessions will disconnect) and restart automatically when finished."
+LangString FinishRunText ${LANG_SIMPCHINESE} "运行 uulan"
+LangString FinishRunText ${LANG_ENGLISH} "Run uulan"
+
+LangString SecMainName ${LANG_SIMPCHINESE} "uulan（必需）"
+LangString SecMainName ${LANG_ENGLISH} "uulan (Required)"
+LangString SecServiceName ${LANG_SIMPCHINESE} "锁屏和 UAC 支持（系统服务）"
+LangString SecServiceName ${LANG_ENGLISH} "Lock screen & UAC support (System service)"
+LangString SecAutostartName ${LANG_SIMPCHINESE} "开机启动（托盘）"
+LangString SecAutostartName ${LANG_ENGLISH} "Launch at startup (Tray)"
+LangString SecDesktopName ${LANG_SIMPCHINESE} "桌面快捷方式"
+LangString SecDesktopName ${LANG_ENGLISH} "Desktop shortcut"
+
+LangString SecMainDesc ${LANG_SIMPCHINESE} "程序本体，装到 $INSTDIR。"
+LangString SecMainDesc ${LANG_ENGLISH} "The uulan application, installed to $INSTDIR."
+LangString SecServiceDesc ${LANG_SIMPCHINESE} "装成系统服务后，锁屏、登录界面、UAC 管理员授权弹窗和管理员窗口也能远程看到、远程操作；隐私屏可盖住输入法候选框，并附带虚拟显示器驱动（支持无显示器连接和熄屏）。"
+LangString SecServiceDesc ${LANG_ENGLISH} "Enables viewing and controlling the lock screen, sign-in screen, UAC prompts, and elevated windows. Also covers IME windows during Privacy Screen and installs the Virtual Display Driver (for headless and Display Off modes)."
+LangString SecAutostartDesc ${LANG_SIMPCHINESE} "登录 Windows 后在托盘里启动 uulan。"
+LangString SecAutostartDesc ${LANG_ENGLISH} "Start uulan in the system tray when you sign in to Windows."
+LangString SecDesktopDesc ${LANG_SIMPCHINESE} "在桌面上放一个 uulan 快捷方式。"
+LangString SecDesktopDesc ${LANG_ENGLISH} "Create a uulan shortcut on the desktop."
+
+LangString MsgStopping ${LANG_SIMPCHINESE} "正在关闭正在运行的 uulan…"
+LangString MsgStopping ${LANG_ENGLISH} "Stopping running uulan instances…"
+LangString MsgAclFailed ${LANG_SIMPCHINESE} "无法设置 $INSTDIR 的访问权限（$0）。$\r$\n换一个安装位置后重试。"
+LangString MsgAclFailed ${LANG_ENGLISH} "Failed to set permissions on $INSTDIR ($0).$\r$\nChoose another location and try again."
+LangString MsgExeBusyRetry ${LANG_SIMPCHINESE} "uulan.exe 还被占用，1 秒后重试…"
+LangString MsgExeBusyRetry ${LANG_ENGLISH} "uulan.exe is in use, retrying in 1 second…"
+LangString MsgExeBusyFail ${LANG_SIMPCHINESE} "无法写入 $INSTDIR\uulan.exe（文件被占用）。$\r$\n关掉所有 uulan 窗口后重新运行安装程序。"
+LangString MsgExeBusyFail ${LANG_ENGLISH} "Cannot write $INSTDIR\uulan.exe (file is in use).$\r$\nClose all uulan windows and run Setup again."
+LangString MsgVddRetry ${LANG_SIMPCHINESE} "虚拟显示器驱动文件还被占用，1 秒后重试…"
+LangString MsgVddRetry ${LANG_ENGLISH} "Virtual display driver files are in use, retrying in 1 second…"
+LangString MsgVddKeep ${LANG_SIMPCHINESE} "虚拟显示器驱动文件仍被占用，保留现有驱动继续安装"
+LangString MsgVddKeep ${LANG_ENGLISH} "Virtual display driver files remain in use; keeping existing driver."
+LangString MsgInstallSvc ${LANG_SIMPCHINESE} "正在安装系统服务…"
+LangString MsgInstallSvc ${LANG_ENGLISH} "Installing system service…"
+LangString MsgInstallSvcFail ${LANG_SIMPCHINESE} "系统服务没有装好（$0），锁屏和 UAC 弹窗暂时不能远程操作。$\r$\n\
+详情见 C:\ProgramData\uulan\service.log；也可以稍后在 uulan 的「本机」页重试。"
+LangString MsgInstallSvcFail ${LANG_ENGLISH} "System service failed to install ($0). Lock screen and UAC prompts cannot be controlled yet.$\r$\n\
+See C:\ProgramData\uulan\service.log, or retry later on the Host tab in uulan."
+LangString MsgUninstallSvc ${LANG_SIMPCHINESE} "正在卸载系统服务…"
+LangString MsgUninstallSvc ${LANG_ENGLISH} "Removing system service…"
+LangString MsgRemovingOld ${LANG_SIMPCHINESE} "正在删除原来位置的 uulan：$OldDir"
+LangString MsgRemovingOld ${LANG_ENGLISH} "Removing previous installation at $OldDir"
+LangString MsgRelaunching ${LANG_SIMPCHINESE} "正在重新启动 uulan…"
+LangString MsgRelaunching ${LANG_ENGLISH} "Restarting uulan…"
+LangString MsgX64Only ${LANG_SIMPCHINESE} "uulan 只支持 64 位 Windows。"
+LangString MsgX64Only ${LANG_ENGLISH} "uulan requires 64-bit Windows."
+LangString DirTextNew ${LANG_SIMPCHINESE} "uulan 会装到下面的文件夹。要换位置，点「浏览」选一个文件夹，uulan 会装在它里面的 uulan 文件夹里。"
+LangString DirTextNew ${LANG_ENGLISH} "uulan will be installed into the folder below. Click Browse to choose another folder (a uulan subfolder will be created)."
+LangString DirTextUpdate ${LANG_SIMPCHINESE} "uulan 现在装在下面的文件夹，直接点「下一步」就在原地更新。$\r$\n换一个位置的话，uulan 会搬过去（系统服务、开机启动和快捷方式都跟着改），原来的文件夹会删掉；设置和上次的选择都保留。"
+LangString DirTextUpdate ${LANG_ENGLISH} "uulan is currently installed below. Click Next to update in place.$\r$\nChoosing a different folder moves the installation (updating service, startup, and shortcuts) and removes the old folder. Settings are preserved."
+LangString MsgDirLocal ${LANG_SIMPCHINESE} "要装在这台电脑的硬盘上，比如 D:\uulan：系统服务开机时就要用到 uulan，那时网络位置还连不上。"
+LangString MsgDirLocal ${LANG_ENGLISH} "Install on a local drive (e.g. D:\uulan): the system service starts at boot before network drives are available."
+LangString MsgDirFixed ${LANG_SIMPCHINESE} "要装在这台电脑的硬盘上：$1 是网络位置、U 盘、光盘或不存在的磁盘，系统服务开机时可能用不到它。"
+LangString MsgDirFixed ${LANG_ENGLISH} "Install on a local fixed drive: $1 is a network, removable, optical, or unavailable drive."
+LangString MsgDirVolInfo ${LANG_SIMPCHINESE} "读不到磁盘 $1 的信息，换一个位置。"
+LangString MsgDirVolInfo ${LANG_ENGLISH} "Cannot read drive information for $1. Choose another location."
+LangString MsgDirNtfs ${LANG_SIMPCHINESE} "要装在 NTFS 格式的磁盘上（uulan 要给安装文件夹设访问权限），$1 是 $7 格式。"
+LangString MsgDirNtfs ${LANG_ENGLISH} "Install on an NTFS drive (required for folder permissions). $1 is formatted as $7."
+LangString MsgDirUserData ${LANG_SIMPCHINESE} "这是 uulan 存设置的文件夹，换一个位置。"
+LangString MsgDirUserData ${LANG_ENGLISH} "This is uulan's user settings folder. Choose another location."
+LangString MsgDirSvcData ${LANG_SIMPCHINESE} "这是 uulan 系统服务存数据的文件夹，换一个位置。"
+LangString MsgDirSvcData ${LANG_ENGLISH} "This is uulan's system service data folder. Choose another location."
 
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "uulan"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "uulan 安装程序"
@@ -99,11 +177,17 @@ VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "MIT License"
 
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "uulan"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "uulan Setup"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "MIT License"
+
 ; ---- sections ---------------------------------------------------------------------------
 
-Section "uulan（必需）" SecMain
+Section "$(SecMainName)" SecMain
   SectionIn RO
-  ; Again for a silent install (/D=), which shows no 安装位置 page.
+  ; Again for a silent install (/D=), which shows no directory page.
   Call NormalizeDir
   Call CheckDir
   ${If} $R9 != ""
@@ -113,7 +197,7 @@ Section "uulan（必需）" SecMain
 
   ; Stop everything that runs the old exe, using the new one (it knows --setup-stop).
   File "/oname=$PLUGINSDIR\uulan-new.exe" "${EXE}"
-  DetailPrint "正在关闭正在运行的 uulan…"
+  DetailPrint "$(MsgStopping)"
   nsExec::ExecToLog '"$PLUGINSDIR\uulan-new.exe" --setup-stop'
   Pop $0
   ${If} $0 == 2
@@ -126,7 +210,7 @@ Section "uulan（必需）" SecMain
   nsExec::Exec 'icacls "$INSTDIR" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /q'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONSTOP "无法设置 $INSTDIR 的访问权限（$0）。$\r$\n换一个安装位置后重试。" /SD IDOK
+    MessageBox MB_ICONSTOP "$(MsgAclFailed)" /SD IDOK
     Abort
   ${EndIf}
   SetOverwrite try
@@ -137,11 +221,11 @@ Section "uulan（必需）" SecMain
     ${If} ${Errors}
       IntOp $1 $1 + 1
       ${If} $1 < 10
-        DetailPrint "uulan.exe 还被占用，1 秒后重试…"
+        DetailPrint "$(MsgExeBusyRetry)"
         Sleep 1000
         Goto copy
       ${EndIf}
-      MessageBox MB_ICONSTOP "无法写入 $INSTDIR\uulan.exe（文件被占用）。$\r$\n关掉所有 uulan 窗口后重新运行安装程序。" /SD IDOK
+      MessageBox MB_ICONSTOP "$(MsgExeBusyFail)" /SD IDOK
       Abort
     ${EndIf}
   SetOverwrite on
@@ -158,11 +242,11 @@ Section "uulan（必需）" SecMain
     ${If} ${Errors}
       IntOp $1 $1 + 1
       ${If} $1 < 10
-        DetailPrint "虚拟显示器驱动文件还被占用，1 秒后重试…"
+        DetailPrint "$(MsgVddRetry)"
         Sleep 1000
         Goto copy_vdd
       ${EndIf}
-      DetailPrint "虚拟显示器驱动文件仍被占用，保留现有驱动继续安装"
+      DetailPrint "$(MsgVddKeep)"
     ${EndIf}
   SetOverwrite on
   SetOutPath "$INSTDIR"
@@ -173,13 +257,13 @@ Section "uulan（必需）" SecMain
   WriteRegStr HKLM "${UNKEY}" "InstallLocation" "$INSTDIR"
 SectionEnd
 
-Section "锁屏和 UAC 支持（系统服务）" SecService
+Section "$(SecServiceName)" SecService
 SectionEnd
 
-Section "开机启动（托盘）" SecAutostart
+Section "$(SecAutostartName)" SecAutostart
 SectionEnd
 
-Section "桌面快捷方式" SecDesktop
+Section "$(SecDesktopName)" SecDesktop
 SectionEnd
 
 ; Runs after the copy, with the choices above.
@@ -192,12 +276,11 @@ Section "-setup"
   Pop $0
 
   ${If} ${SectionIsSelected} ${SecService}
-    DetailPrint "正在安装系统服务…"
+    DetailPrint "$(MsgInstallSvc)"
     nsExec::ExecToLog '"$INSTDIR\uulan.exe" --install-service --quiet'
     Pop $0
     ${If} $0 != 0
-      MessageBox MB_ICONEXCLAMATION "系统服务没有装好（$0），锁屏和 UAC 弹窗暂时不能远程操作。$\r$\n\
-详情见 C:\ProgramData\uulan\service.log；也可以稍后在 uulan 的「本机」页重试。" /SD IDOK
+      MessageBox MB_ICONEXCLAMATION "$(MsgInstallSvcFail)" /SD IDOK
       WriteRegDWORD HKLM "${REGKEY}" "Service" 0
     ${Else}
       WriteRegDWORD HKLM "${REGKEY}" "Service" 1
@@ -206,7 +289,7 @@ Section "-setup"
     nsExec::Exec 'sc.exe query uulan'
     Pop $0
     ${If} $0 == 0
-      DetailPrint "正在卸载系统服务…"
+      DetailPrint "$(MsgUninstallSvc)"
       nsExec::ExecToLog '"$INSTDIR\uulan.exe" --uninstall-service --quiet'
       Pop $0
     ${EndIf}
@@ -249,7 +332,7 @@ Section "-setup"
   ; Moved: everything points here now, the old folder goes.
   ${If} $OldDir != ""
   ${AndIf} $OldDir != $INSTDIR
-    DetailPrint "正在删除原来位置的 uulan：$OldDir"
+    DetailPrint "$(MsgRemovingOld)"
     Delete /REBOOTOK "$OldDir\uulan.exe"
     Delete "$OldDir\uulan.ico"
     Delete "$OldDir\uninstall.exe"
@@ -258,7 +341,7 @@ Section "-setup"
   ${EndIf}
 
   ${If} $Relaunch == 1
-    DetailPrint "正在重新启动 uulan…"
+    DetailPrint "$(MsgRelaunching)"
     nsExec::Exec '"$INSTDIR\uulan.exe" --launch-unelevated --background'
     Pop $0
     ${If} $0 == 0
@@ -268,16 +351,16 @@ Section "-setup"
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "程序本体，装到 $INSTDIR。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecService} "装成系统服务后，锁屏、登录界面、UAC 管理员授权弹窗和管理员窗口也能远程看到、远程操作；隐私屏可盖住输入法候选框，并附带虚拟显示器驱动（支持无显示器连接和熄屏）。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "登录 Windows 后在托盘里启动 uulan。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在桌面上放一个 uulan 快捷方式。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "$(SecMainDesc)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecService} "$(SecServiceDesc)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "$(SecAutostartDesc)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "$(SecDesktopDesc)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---- functions ----------------------------------------------------------------------------
 
 ; nsExec reads uulan.exe's output as the ANSI code page unless it is UTF-16LE: this asks
-; uulan.exe for UTF-16LE (setup::log_line), so its Chinese lines in the details list read right.
+; uulan.exe for UTF-16LE (setup::log_line), so its localized lines in the details list read right.
 !macro Utf16Log
   System::Call 'kernel32::SetEnvironmentVariable(t "UULAN_SETUP_LOG", t "utf16")'
 !macroend
@@ -293,7 +376,7 @@ SectionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "uulan 只支持 64 位 Windows。" /SD IDOK
+    MessageBox MB_ICONSTOP "$(MsgX64Only)" /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
@@ -313,9 +396,9 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   ${If} $OldDir == ""
-    StrCpy $DirText "uulan 会装到下面的文件夹。要换位置，点「浏览」选一个文件夹，uulan 会装在它里面的 uulan 文件夹里。"
+    StrCpy $DirText "$(DirTextNew)"
   ${Else}
-    StrCpy $DirText "uulan 现在装在下面的文件夹，直接点「下一步」就在原地更新。$\r$\n换一个位置的话，uulan 会搬过去（系统服务、开机启动和快捷方式都跟着改），原来的文件夹会删掉；设置和上次的选择都保留。"
+    StrCpy $DirText "$(DirTextUpdate)"
   ${EndIf}
   ; An update keeps what was chosen last time.
   !insertmacro Restore "Service" ${SecService}
@@ -351,33 +434,33 @@ Function CheckDir
   StrCpy $1 $INSTDIR 1 1
   ${If} $0 == "\\"
   ${OrIf} $1 != ":"
-    StrCpy $R9 "要装在这台电脑的硬盘上，比如 D:\uulan：系统服务开机时就要用到 uulan，那时网络位置还连不上。"
+    StrCpy $R9 "$(MsgDirLocal)"
     Return
   ${EndIf}
   StrCpy $1 $INSTDIR 3
   System::Call 'kernel32::GetDriveType(t r1) i .r2'
   ${If} $2 != 3 ; DRIVE_FIXED
-    StrCpy $R9 "要装在这台电脑的硬盘上：$1 是网络位置、U 盘、光盘或不存在的磁盘，系统服务开机时可能用不到它。"
+    StrCpy $R9 "$(MsgDirFixed)"
     Return
   ${EndIf}
   System::Call 'kernel32::GetVolumeInformation(t r1, t .r3, i ${NSIS_MAX_STRLEN}, *i .r4, *i .r5, *i .r6, t .r7, i ${NSIS_MAX_STRLEN}) i .r8'
   ${If} $8 == 0
-    StrCpy $R9 "读不到磁盘 $1 的信息，换一个位置。"
+    StrCpy $R9 "$(MsgDirVolInfo)"
     Return
   ${EndIf}
   ${If} $7 != "NTFS"
   ${AndIf} $7 != "ReFS"
-    StrCpy $R9 "要装在 NTFS 格式的磁盘上（uulan 要给安装文件夹设访问权限），$1 是 $7 格式。"
+    StrCpy $R9 "$(MsgDirNtfs)"
     Return
   ${EndIf}
   ; Folders whose permissions must stay as they are.
   SetShellVarContext current
   ${If} $INSTDIR == "$APPDATA\uulan"
-    StrCpy $R9 "这是 uulan 存设置的文件夹，换一个位置。"
+    StrCpy $R9 "$(MsgDirUserData)"
   ${EndIf}
   SetShellVarContext all
   ${If} $INSTDIR == "$APPDATA\uulan"
-    StrCpy $R9 "这是 uulan 系统服务存数据的文件夹，换一个位置。"
+    StrCpy $R9 "$(MsgDirSvcData)"
   ${EndIf}
   SetShellVarContext current
 FunctionEnd
@@ -406,11 +489,11 @@ Section "Uninstall"
   nsExec::Exec 'sc.exe query uulan'
   Pop $0
   ${If} $0 == 0
-    DetailPrint "正在卸载系统服务…"
+    DetailPrint "$(MsgUninstallSvc)"
     nsExec::ExecToLog '"$INSTDIR\uulan.exe" --uninstall-service --quiet'
     Pop $0
   ${EndIf}
-  DetailPrint "正在关闭正在运行的 uulan…"
+  DetailPrint "$(MsgStopping)"
   nsExec::ExecToLog '"$INSTDIR\uulan.exe" --setup-stop'
   Pop $0
   nsExec::Exec 'netsh advfirewall firewall delete rule name="${FWRULE}"'
@@ -432,7 +515,7 @@ Section "Uninstall"
   ${EndIf}
 
   DeleteRegValue HKLM "${RUNKEY}" "uulan"
-  ; A copy run before it was installed may have turned 开机启动 on for this user only.
+  ; A copy run before it was installed may have turned Launch at startup on for this user only.
   DeleteRegValue HKCU "${RUNKEY}" "uulan"
   DeleteRegKey HKLM "${UNKEY}"
   DeleteRegKey HKLM "${REGKEY}"

@@ -146,11 +146,22 @@ impl Relay {
             }
             Target::There { host, port } => (host, port),
         };
-        ensure!(on_site(viewer.ip()), "不在同一个局域网里，只能控制这台电脑");
-        ensure!(port <= u16::MAX - 2, "没有这个端口：{port}");
+        ensure!(on_site(viewer.ip()), "{}", uulan_core::i18n::tr(
+            "不在同一个局域网里，只能控制这台电脑",
+            "Not on the same local network; only this computer can be controlled",
+        ));
+        ensure!(port <= u16::MAX - 2, "{}", if uulan_core::i18n::is_en() {
+            format!("Invalid port: {port}")
+        } else {
+            format!("没有这个端口：{port}")
+        });
         let name = format!("{host}:{port}");
         let found = spawn_blocking(move || discovery::probe(&host, port, Duration::from_millis(1500))).await?;
-        let addr = found.with_context(|| format!("在 {name} 没有找到 uulan：那台电脑没开机、没打开「允许其他设备控制」，或地址不对"))?.addr;
+        let addr = found.with_context(|| if uulan_core::i18n::is_en() {
+            format!("uulan not found on {name}: computer is off, \"Allow remote control\" is disabled, or address is incorrect")
+        } else {
+            format!("在 {name} 没有找到 uulan：那台电脑没开机、没打开「允许其他设备控制」，或地址不对")
+        })?.addr;
         Ok(Way { tcp: (addr, port).into(), udp: (addr, port + 1).into(), here: false })
     }
 

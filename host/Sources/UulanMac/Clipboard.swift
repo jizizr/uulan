@@ -386,7 +386,7 @@ final class RemoteClipFilesOffer: NSObject, NSPasteboardItemDataProvider {
                     if stillMine { onFetched?(cid, paths) }
                 case .success:
                     if stillMine {
-                        DispatchQueue.main.async { self.onError("没有可粘贴的文件") }
+                        DispatchQueue.main.async { self.onError(UulanL10n.tr("没有可粘贴的文件", "No files to paste")) }
                     }
                 case let .failure(err):
                     if stillMine {

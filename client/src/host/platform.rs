@@ -131,7 +131,7 @@ impl Start {
         }
         let Some(on) = displays::choose(&all, asked) else {
             log("no display to capture");
-            return Err(Refusal { status: 3, why: reason::NO_DISPLAY.into() });
+            return Err(Refusal { status: 3, why: reason::no_display().into() });
         };
         Ok(Start { all, home: Some(on.clone()), on, stand_in: None, dark: None })
     }
@@ -242,7 +242,11 @@ impl Stream {
                 bail!("the session is over");
             }
             if Instant::now() >= end {
-                bail!("{name}没有画面");
+                bail!(if uulan_core::i18n::is_en() {
+                    format!("{name} has no signal")
+                } else {
+                    format!("{name}没有画面")
+                });
             }
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -345,7 +349,7 @@ impl Stream {
                     let device = on.iter().find(|m| Some(m.target) == virt)?.device.clone();
                     on.iter().find(|m| m.device == device && m.real(virt)).map(|m| m.target)
                 });
-                let t = copy.or_else(|| self.spare().first().copied()).ok_or_else(|| anyhow!("显示器又断开了"))?;
+                let t = copy.or_else(|| self.spare().first().copied()).ok_or_else(|| anyhow!(uulan_core::i18n::tr("显示器又断开了", "Display disconnected again")))?;
                 log("a monitor is plugged in without a place on the desktop, adding it");
                 let end = Instant::now() + Duration::from_secs(5);
                 let r = super::display_off::add(t).and_then(|()| loop {
@@ -353,7 +357,7 @@ impl Stream {
                         break Ok(d);
                     }
                     if Instant::now() >= end {
-                        bail!("显示器没有接进桌面");
+                        bail!(uulan_core::i18n::tr("显示器没有接进桌面", "Display did not attach to desktop"));
                     }
                     std::thread::sleep(Duration::from_millis(100));
                 });
@@ -452,7 +456,7 @@ impl HostSession for WinSession {
                 .name("host-video".into())
                 .spawn(move || video_main(ctl, display, spec, out, tx))?;
         }
-        rx.recv().unwrap_or_else(|_| Err(reason::err(reason::VIDEO_THREAD_DIED))).map_err(|e| {
+        rx.recv().unwrap_or_else(|_| Err(reason::err(reason::video_thread_died()))).map_err(|e| {
             if e.is::<SecureDesktop>() {
                 anyhow::Error::new(NeedsService)
             } else {
@@ -927,12 +931,12 @@ fn video_main(ctl: Arc<VideoCtl>, display: Display, spec: VideoSpec, frames: Fra
     let _mf = match crate::win::MfGuard::startup() {
         Ok(m) => m,
         Err(e) => {
-            let _ = init.send(Err(e.context(reason::ForViewer(reason::NO_MEDIA_FEATURES.into()))));
+            let _ = init.send(Err(e.context(reason::ForViewer(reason::no_media_features().into()))));
             return;
         }
     };
     if ctl.stopped() {
-        let _ = init.send(Err(reason::err(reason::REPLACED_WHILE_STARTING)));
+        let _ = init.send(Err(reason::err(reason::replaced_while_starting())));
         return;
     }
     uulan_host_core::udp::raise_priority();
@@ -966,7 +970,7 @@ fn video_main(ctl: Arc<VideoCtl>, display: Display, spec: VideoSpec, frames: Fra
             Ok(Some(d)) => d,
             Err(e) => {
                 log(format!("video pipeline stopped: {e:#}"));
-                ctl.link.fail(format!("video pipeline: {e:#}"), reason::for_viewer(&e, "推流中途"));
+                ctl.link.fail(format!("video pipeline: {e:#}"), reason::for_viewer(&e, uulan_core::i18n::tr("推流中途", "during streaming")));
                 break;
             }
         };
@@ -1030,7 +1034,7 @@ fn video_main(ctl: Arc<VideoCtl>, display: Display, spec: VideoSpec, frames: Fra
             }
             Err(e) => {
                 log(format!("video pipeline for {} failed: {e:#}", to.name));
-                ctl.link.fail(format!("video pipeline: {e:#}"), reason::for_viewer(&e, "切换显示器时"));
+                ctl.link.fail(format!("video pipeline: {e:#}"), reason::for_viewer(&e, uulan_core::i18n::tr("切换显示器时", "while switching displays")));
                 break;
             }
         }
@@ -1226,7 +1230,7 @@ fn video_loop(
                             }
                             // Quick Sync or NVENC failed mid-stream: the MFT takes over in the same
                             // codec, 4:2:0 (its first picture is a keyframe), this picture goes again.
-                            log(format!("{}: 编码出错（{e:#}），改用 Media Foundation MFT", enc.name));
+                            log(format!("{}: encoding error ({e:#}), falling back to Media Foundation MFT", enc.name));
                             enc.give_up();
                             if enc.chroma_444 {
                                 ctl.info.lock().unwrap().chroma_444 = false;

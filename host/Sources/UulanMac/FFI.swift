@@ -26,6 +26,9 @@ private func onMain(_ f: @escaping () -> Void) {
 @_cdecl("ls_free")
 public func ls_free(_ p: UnsafeMutablePointer<CChar>?) { free(p) }
 
+@_cdecl("ls_set_lang")
+public func ls_set_lang(_ lang: UInt8) { UulanL10n.setPreference(lang) }
+
 /// `selftest`: `uulan --selftest`, a second process next to the running app: it must not take
 /// over host.log or touch the app's AWDL state (SelfTest.swift has its own log).
 @_cdecl("ls_init")
@@ -235,12 +238,18 @@ public func ls_set_autostart(_ on: Bool) -> UnsafeMutablePointer<CChar>? {
     } catch {
         if !(on && item.status == .requiresApproval) {
             log("autostart: \(on ? "register" : "unregister") failed: \(error)")
-            return cString("开机启动没有改成：\(error.localizedDescription)")
+            return cString(UulanL10n.tr(
+                "开机启动没有改成：\(error.localizedDescription)",
+                "Failed to change Launch at Login: \(error.localizedDescription)"
+            ))
         }
     }
     if on && item.status == .requiresApproval {
         SMAppService.openSystemSettingsLoginItems()
-        return cString("请在「系统设置 › 通用 › 登录项与扩展」里打开 uulan，开机启动才会生效")
+        return cString(UulanL10n.tr(
+            "请在「系统设置 › 通用 › 登录项与扩展」里打开 uulan，开机启动才会生效",
+            "Enable uulan in System Settings › General › Login Items & Extensions for Launch at Login to take effect."
+        ))
     }
     return nil
 }
@@ -365,7 +374,7 @@ public func ls_viewer_open(_ json: UnsafePointer<CChar>, _ cb: LSEventCallback, 
     guard let obj = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
           let p = parseViewerParams(obj)
     else {
-        slot.finish("参数错误")
+        slot.finish(UulanL10n.tr("参数错误", "Invalid arguments"))
         return id
     }
     func bool(_ k: String, _ d: Bool) -> Bool { (obj[k] as? NSNumber)?.boolValue ?? d }

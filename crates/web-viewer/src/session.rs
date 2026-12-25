@@ -333,7 +333,10 @@ impl Web {
             Lost::Closed => l.closed(),
             Lost::Refused(why) => why,
             Lost::Network if up => session::connection_broke(&std::io::ErrorKind::TimedOut.into()),
-            Lost::Network => "连不上被控端的网页入口：那台电脑没开机、不在同一个局域网，或 uulan 没打开「允许网页控制」".into(),
+            Lost::Network => uulan_core::i18n::tr(
+                "连不上被控端的网页入口：那台电脑没开机、不在同一个局域网，或 uulan 没打开「允许网页控制」",
+                "Cannot reach the host web gateway: computer is off, on a different network, or \"Allow web control\" is disabled",
+            ).into(),
         };
         if up {
             self.broke(why);
@@ -359,7 +362,7 @@ impl Web {
         let now = now_us();
         match &self.phase {
             Phase::Connecting { since, .. } if now.saturating_sub(*since) > ANSWER_US => {
-                self.refused("被控端没有回应".into(), true);
+                self.refused(uulan_core::i18n::tr("被控端没有回应", "Host did not respond").into(), true);
             }
             Phase::Waiting { since, until } if now >= *until => {
                 let since = *since;
@@ -418,10 +421,17 @@ impl Web {
                     s.chroma_444 = on;
                     self.push_ui();
                 }
-                self.toast(if on { "画面色彩已切换为 4:4:4" } else { "对方编码不支持当前尺寸 4:4:4，已回退为 4:2:0" });
+                self.toast(if on {
+                    uulan_core::i18n::tr("画面色彩已切换为 4:4:4", "Color format switched to 4:4:4")
+                } else {
+                    uulan_core::i18n::tr(
+                        "对方编码不支持当前尺寸 4:4:4，已回退为 4:2:0",
+                        "Remote encoder does not support 4:4:4 at this size; reverted to 4:2:0",
+                    )
+                });
             }
             Event::Disconnected(why) => self.broke(why),
-            Event::SecureDesktop(true) => self.toast(session::SECURE_DESKTOP_NOTICE),
+            Event::SecureDesktop(true) => self.toast(session::secure_desktop_notice()),
             Event::InputBlocked(Some(app)) => self.toast(&session::input_blocked_notice(&app)),
             Event::Notice(text) => self.toast(&text),
             Event::SecureDesktop(false) | Event::InputBlocked(None) | Event::StreamTargets { .. } => {}
@@ -490,7 +500,11 @@ impl Web {
             "display": info.display_id,
             "displays": info.displays.iter().map(|d| json!({ "id": d.id, "name": d.name, "width": d.width, "height": d.height, "main": d.main })).collect::<Vec<_>>(),
         }));
-        let switched = format!("已切换：{}×{} @ {} fps · {codec}", info.width, info.height, info.fps);
+        let switched = if uulan_core::i18n::is_en() {
+            format!("Switched: {}×{} @ {} fps · {codec}", info.width, info.height, info.fps)
+        } else {
+            format!("已切换：{}×{} @ {} fps · {codec}", info.width, info.height, info.fps)
+        };
         self.stream = Some(stream);
         self.map_keys();
         if why != Why::Restore {
@@ -507,8 +521,8 @@ impl Web {
             Why::Apply { .. } if std::mem::take(&mut self.again) => self.apply(false),
             Why::Apply { game: true } => self.game_toast(),
             Why::Apply { game: false } => self.toast(&switched),
-            Why::Restore => self.toast("新设置无法生效，已恢复原设置"),
-            Why::Retry { .. } => self.toast("已重新连接"),
+            Why::Restore => self.toast(uulan_core::i18n::tr("新设置无法生效，已恢复原设置", "New settings failed; reverted to previous settings")),
+            Why::Retry { .. } => self.toast(uulan_core::i18n::tr("已重新连接", "Reconnected")),
         }
     }
 
@@ -628,16 +642,16 @@ impl Web {
             return;
         }
         if !game {
-            self.toast("正在应用新设置…");
+            self.toast(uulan_core::i18n::tr("正在应用新设置…", "Applying new settings…"));
         }
         self.connect(Why::Apply { game });
     }
 
     fn game_toast(&self) {
         self.toast(match (self.game, self.can.mac) {
-            (true, true) => "游戏模式：鼠标已锁定，按 Esc 或 ⌃⌥⇧G 退出",
-            (true, false) => "游戏模式：鼠标已锁定，按 Esc 或 Ctrl+Alt+Shift+G 退出",
-            _ => "已退出游戏模式",
+            (true, true) => uulan_core::i18n::tr("游戏模式：鼠标已锁定，按 Esc 或 ⌃⌥⇧G 退出", "Game Mode: cursor locked, press Esc or ⌃⌥⇧G to exit"),
+            (true, false) => uulan_core::i18n::tr("游戏模式：鼠标已锁定，按 Esc 或 Ctrl+Alt+Shift+G 退出", "Game Mode: cursor locked, press Esc or Ctrl+Alt+Shift+G to exit"),
+            _ => uulan_core::i18n::tr("已退出游戏模式", "Exited Game Mode"),
         });
     }
 
@@ -716,7 +730,10 @@ impl Web {
                 if self.session().is_some_and(|s| s.info.file_browse) {
                     self.page.event(json!({ "event": "browse" }));
                 } else {
-                    self.toast("对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」");
+                    self.toast(uulan_core::i18n::tr(
+                        "对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」",
+                        "Remote uulan is too old to browse files. Update the remote, or copy files there and use \"Receive copied files\".",
+                    ));
                 }
             }
             Cmd::CancelFiles => self.cancel_files(&[Dir::Send, Dir::Recv]),
@@ -759,7 +776,11 @@ impl Web {
         if let Some(s) = self.up() {
             s.input.sync_privacy_image();
         }
-        self.toast(if bytes.is_some() { "隐私屏图片已更新（开启隐私屏时将在对方电脑显示）" } else { "隐私屏已恢复为黑屏" });
+        self.toast(if bytes.is_some() {
+            uulan_core::i18n::tr("隐私屏图片已更新（开启隐私屏时将在对方电脑显示）", "Privacy screen image updated (will show on remote when Privacy Screen is on)")
+        } else {
+            uulan_core::i18n::tr("隐私屏已恢复为黑屏", "Privacy screen reset to black")
+        });
         self.push_ui();
         self.pump();
     }
@@ -786,7 +807,11 @@ impl Web {
         .rows();
         self.page.event(json!({
             "event": "stats", "rows": rows,
-            "text": format!("{}×{} {codec}  ·  {shown}  ·  延迟 {:.0} ms  ·  {mbps:.0} Mbit/s", st.width, st.height, n.latency_avg_ms),
+            "text": if uulan_core::i18n::is_en() {
+                format!("{}×{} {codec}  ·  {shown}  ·  Latency {:.0} ms  ·  {mbps:.0} Mbit/s", st.width, st.height, n.latency_avg_ms)
+            } else {
+                format!("{}×{} {codec}  ·  {shown}  ·  延迟 {:.0} ms  ·  {mbps:.0} Mbit/s", st.width, st.height, n.latency_avg_ms)
+            },
             "short": format!("{shown} · {:.0} ms", n.latency_avg_ms),
             "rendered": n.rendered, "received": n.frames, "mbps": round(mbps),
             "latency": round(n.latency_avg_ms), "latency_max": round(n.latency_max_ms), "net": round(n.net_avg_ms),
@@ -894,14 +919,20 @@ impl Web {
             "no_444" => {
                 if !std::mem::replace(&mut self.no_444, true) {
                     self.apply(false);
-                    self.toast("这个浏览器无法显示 4:4:4 画面，已改用普通画质（4:2:0）");
+                    self.toast(uulan_core::i18n::tr(
+                        "这个浏览器无法显示 4:4:4 画面，已改用普通画质（4:2:0）",
+                        "This browser cannot display 4:4:4; switched to standard color (4:2:0)",
+                    ));
                 }
             }
             // WebGPU gave up: without region updates it isn't needed.
             "no_regions" => {
                 if std::mem::replace(&mut self.can.regions, false) {
                     self.apply(false);
-                    self.toast("这个浏览器的显卡接口出了问题，已关闭局部更新");
+                    self.toast(uulan_core::i18n::tr(
+                        "这个浏览器的显卡接口出了问题，已关闭局部更新",
+                        "Graphics API failed in this browser; Region updates disabled",
+                    ));
                 }
             }
             "dir" => {
@@ -1024,7 +1055,7 @@ impl Web {
     /// The file connection, opened if there is none.
     fn open_files(&mut self) -> Option<&mut CarriedFiles> {
         let Some(token) = self.up().map(|s| s.info.token) else {
-            self.toast("未连接，无法传输文件");
+            self.toast(uulan_core::i18n::tr("未连接，无法传输文件", "Not connected, cannot transfer files"));
             return None;
         };
         if self.files.as_ref().is_none_or(|f| f.is_closed()) {
@@ -1081,10 +1112,10 @@ impl Web {
     /// A picture was pasted here: onto the host's clipboard, then the paste key.
     pub fn paste_picture(&mut self, png: Vec<u8>) {
         if !self.up().is_some_and(|s| s.info.file_clip_bidir) {
-            return self.toast("对方的 uulan 版本较旧，不能粘贴图片");
+            return self.toast(uulan_core::i18n::tr("对方的 uulan 版本较旧，不能粘贴图片", "Remote uulan is too old to paste images"));
         }
         if png.len() as u64 > files::MAX_CLIP_IMAGE {
-            return self.toast("图片太大，没有粘贴");
+            return self.toast(uulan_core::i18n::tr("图片太大，没有粘贴", "Image is too large to paste"));
         }
         let id = self.next_clip;
         self.next_clip += 1;
@@ -1125,7 +1156,10 @@ impl Web {
             s.input.clipboard(text);
             self.paste_key();
         } else {
-            self.toast("先打开「剪贴板同步」，才能输入中文等键盘上没有的字");
+            self.toast(uulan_core::i18n::tr(
+                "先打开「剪贴板同步」，才能输入中文等键盘上没有的字",
+                "Enable \"Clipboard sync\" first to type characters not on the keyboard",
+            ));
         }
     }
 
@@ -1133,7 +1167,7 @@ impl Web {
         if self.open_files().is_none() {
             return;
         }
-        self.toast("正在接收对方复制的文件…");
+        self.toast(uulan_core::i18n::tr("正在接收对方复制的文件…", "Receiving copied files from remote…"));
         if let Some(s) = self.up() {
             s.input.file_pull();
         }
@@ -1153,8 +1187,22 @@ impl Web {
             }
             return;
         }
-        let size = c.total.map(|t| format!("（{}）", files::size(t))).unwrap_or_default();
-        self.page.event(json!({ "event": "host_files", "label": format!("对方复制了{}{size}", c.label()) }));
+        let size = c.total.map(|t| {
+            if uulan_core::i18n::is_en() {
+                format!(" ({})", files::size(t))
+            } else {
+                format!("（{}）", files::size(t))
+            }
+        }).unwrap_or_default();
+        let label = c.label();
+        self.page.event(json!({
+            "event": "host_files",
+            "label": if uulan_core::i18n::is_en() {
+                format!("Remote copied {label}{size}")
+            } else {
+                format!("对方复制了{label}{size}")
+            },
+        }));
         self.host_copied = Some(c);
     }
 
@@ -1164,7 +1212,7 @@ impl Web {
             any |= self.files.as_mut().is_some_and(|f| f.cancel(*d));
         }
         if !any {
-            self.toast("没有正在进行的文件传输");
+            self.toast(uulan_core::i18n::tr("没有正在进行的文件传输", "No active file transfers"));
         }
         self.files_happened();
     }
@@ -1190,7 +1238,11 @@ impl Web {
             changed |= self.transfers.apply(&e);
             match &e {
                 FileEvent::Done { dir: Dir::Recv, label, total, .. } => {
-                    self.toast(&format!("已接收{label}（{}），由浏览器保存", files::size(*total)));
+                    self.toast(&if uulan_core::i18n::is_en() {
+                        format!("Received {label} ({}), saved by browser", files::size(*total))
+                    } else {
+                        format!("已接收{label}（{}），由浏览器保存", files::size(*total))
+                    });
                 }
                 e if e.is_progress() => {}
                 e => {
@@ -1424,7 +1476,8 @@ mod tests {
         w.control(&frame_msg(T_HELLO_ACK, &[1]));
         let e = page.events();
         assert_eq!(names(&e), ["disconnect", "closed"]);
-        assert!(e[1]["text"].as_str().unwrap().starts_with("密码不对"));
+        let err = e[1]["text"].as_str().unwrap();
+        assert!(err.starts_with("密码不对") || err.starts_with("Incorrect password"), "{err}");
     }
 
     #[test]
@@ -1436,7 +1489,9 @@ mod tests {
         assert_eq!(e[0]["settings"]["fps"], 60);
         assert_eq!(page.sent(), [T_BYE, T_HELLO]);
         w.control(&ack(60));
-        assert!(toasts(&page.events())[0].starts_with("已切换：1920×1080 @ 60 fps"));
+        let e = page.events();
+        let t = toasts(&e);
+        assert!(t[0].starts_with("已切换：1920×1080 @ 60 fps") || t[0].starts_with("Switched: 1920×1080 @ 60 fps"), "{t:?}");
 
         // The host can't do the next ones: back to these.
         w.ask(&json!({ "do": "cmd", "id": Cmd::Fps(144).id() }));
@@ -1447,7 +1502,8 @@ mod tests {
         w.control(&ack(60));
         let e = page.events();
         assert_eq!(names(&e), ["connected", "settings", "ui", "toast"]);
-        assert_eq!(toasts(&e), ["新设置无法生效，已恢复原设置"]);
+        let t = toasts(&e);
+        assert!(t == ["新设置无法生效，已恢复原设置"] || t == ["New settings failed; reverted to previous settings"], "{t:?}");
     }
 
     #[test]
@@ -1481,7 +1537,9 @@ mod tests {
         w.tick();
         assert_eq!(names(&page.events()), ["connect"]);
         w.control(&ack(120));
-        assert_eq!(toasts(&page.events()), ["已重新连接"]);
+        let e = page.events();
+        let t = toasts(&e);
+        assert!(t == ["已重新连接"] || t == ["Reconnected"], "{t:?}");
 
         // The host said goodbye: no more.
         w.control(&frame_msg(T_BYE, &[BYE_REPLACED]));

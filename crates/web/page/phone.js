@@ -2,6 +2,7 @@
 // buttons and wheel (as the apps' KeyboardDock and MouseButtonsOverlay).
 
 import { $, el, icon } from './dom.js';
+import { tr } from './i18n.js';
 
 const SPECIAL = { Backspace: 'Backspace', Enter: 'Enter', Tab: 'Tab', Delete: 'Delete', Escape: 'Escape' };
 for (const k of ['Left', 'Right', 'Up', 'Down']) SPECIAL[`Arrow${k}`] = `Arrow${k}`;
@@ -134,9 +135,9 @@ export class SoftKeyboard {
     const tab = (label, id) => el('button', { class: 'tab', role: 'tab', 'aria-selected': this.tab === id, onpointerdown: keep, onclick: () => this.tab !== id && this.show(true, id) }, label);
     const mods = MODIFIERS[this.s.os()].map(([label, sc]) => el('button', { class: 'key', 'data-mod': sc, 'aria-pressed': false, onpointerdown: keep, onclick: () => this.hold(sc, !this.mods.has(sc)) }, label));
     const parts = [
-      el('div', { class: 'tabs', role: 'tablist' }, tab('输入法', 'ime'), tab('快捷键', 'keys')),
+      el('div', { class: 'tabs', role: 'tablist' }, tab(tr('输入法', 'IME'), 'ime'), tab(tr('快捷键', 'Shortcuts'), 'keys')),
       el('div', { class: 'strip' }, ...mods, el('i'), ...STRIP.map(key)),
-      el('button', { class: 'shut', 'aria-label': '收起键盘', onpointerdown: keep, onclick: () => this.show(false) }, icon('hide_keyboard')),
+      el('button', { class: 'shut', 'aria-label': tr('收起键盘', 'Hide keyboard'), onpointerdown: keep, onclick: () => this.show(false) }, icon('hide_keyboard')),
     ];
     if (this.tab === 'keys') {
       parts.push(el('div', { class: 'keys' },
@@ -186,7 +187,7 @@ export class MouseButtons {
   /** `s`: {button(b, down), nudge(dx, dy, dt), scroll(dy), buzz()}. */
   constructor(s) {
     this.box = $('mouse');
-    this.parts = [['鼠标左键', 0, 'left'], ['鼠标右键', 1, 'right'], ['鼠标中键', 2, 'middle']].map(([label, b, part]) => {
+    this.parts = [[tr('鼠标左键', 'Left click'), 0, 'left'], [tr('鼠标右键', 'Right click'), 1, 'right'], [tr('鼠标中键', 'Middle click'), 2, 'middle']].map(([label, b, part]) => {
       const e = el('div', { class: `button ${part}`, role: 'button', 'aria-label': label }, el('i'));
       let sliding = false;
       follow(e, {
@@ -206,7 +207,7 @@ export class MouseButtons {
       return e;
     });
     const knob = el('b', {}, icon('up'), el('i'), icon('up')), travel = (WHEEL.h - WHEEL.knob) / 2 - 3;
-    this.wheel = el('div', { class: 'wheel', role: 'img', 'aria-label': '鼠标滚轮' }, knob);
+    this.wheel = el('div', { class: 'wheel', role: 'img', 'aria-label': tr('鼠标滚轮', 'Mouse wheel') }, knob);
     // Held away from its middle it scrolls, the further the faster (the Android app's WheelPull.kt).
     let pull = 0, rest = 0, last = 0, held = false;
     const turn = (t) => {

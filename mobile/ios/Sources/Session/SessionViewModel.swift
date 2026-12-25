@@ -376,7 +376,7 @@ final class SessionViewModel: ObservableObject {
                 )
             }
             if !chroma444 {
-                showToast("对方已从 4:4:4 降级为 4:2:0", duration: 4.0)
+                showToast(UulanL10n.tr("对方已从 4:4:4 降级为 4:2:0", "Host fell back from 4:4:4 to 4:2:0"), duration: 4.0)
             }
         case let .closed(reason):
             let flags = session.closeFlags
@@ -396,12 +396,12 @@ final class SessionViewModel: ObservableObject {
         guard !isClosed, !isReconnecting else { return }
         let now = Clock.nowUs()
         guard lastAutoReconnectUs == 0 || now &- lastAutoReconnectUs >= 10_000_000 else {
-            disconnect(reason: "连接已断开：\(reason)")
+            disconnect(reason: UulanL10n.tr("连接已断开：\(reason)", "Disconnected: \(reason)"))
             return
         }
         lastAutoReconnectUs = now
         isReconnecting = true
-        showToast("连接中断，正在重连…（\(reason)）", duration: 6.0)
+        showToast(UulanL10n.tr("连接中断，正在重连…（\(reason)）", "Connection lost, reconnecting… (\(reason))"), duration: 6.0)
         let vp: (width: Int, height: Int)? = currentViewportPixels.0 >= 64 ? currentViewportPixels : nil
         reconnectCoordinator.reconnectAuto(
             tries: 3,
@@ -412,12 +412,12 @@ final class SessionViewModel: ObservableObject {
             onReconnected: { [weak self] _ in
                 guard let self else { return }
                 self.isReconnecting = false
-                self.showToast("已重新连接")
+                self.showToast(UulanL10n.tr("已重新连接", "Reconnected"))
             },
             onFatalFailure: { [weak self] errMsg in
                 guard let self else { return }
                 self.isReconnecting = false
-                self.disconnect(reason: "连接已断开：\(reason)\n重连失败：\(errMsg)")
+                self.disconnect(reason: UulanL10n.tr("连接已断开：\(reason)\n重连失败：\(errMsg)", "Disconnected: \(reason)\nReconnect failed: \(errMsg)"))
             }
         )
     }
@@ -510,7 +510,7 @@ final class SessionViewModel: ObservableObject {
         _ newSettings: UulanConnectionSettings,
         displayId: UInt32? = nil,
         gameModeOverride: Bool? = nil,
-        pendingToast: String = "正在应用新设置…",
+        pendingToast: String = UulanL10n.tr("正在应用新设置…", "Applying new settings…"),
         doneToast: String? = nil
     ) {
         guard !isClosed, !isReconnecting else { return }
@@ -549,7 +549,7 @@ final class SessionViewModel: ObservableObject {
                 guard let self else { return }
                 self.isReconnecting = false
                 self.onSettingsChanged(effective, self.showStats)
-                self.showToast(doneToast ?? "已切换到 \(newInfo.width)×\(newInfo.height) @ \(newInfo.fps) fps")
+                self.showToast(doneToast ?? UulanL10n.tr("已切换到 \(newInfo.width)×\(newInfo.height) @ \(newInfo.fps) fps", "Switched to \(newInfo.width)×\(newInfo.height) @ \(newInfo.fps) fps"))
             },
             onRollbackSucceeded: { [weak self] _ in
                 guard let self else { return }
@@ -557,11 +557,11 @@ final class SessionViewModel: ObservableObject {
                 self.settings = prevSettings
                 self.gameMode = prevGameMode
                 self.onSettingsChanged(prevSettings, self.showStats)
-                self.showToast("新设置无法生效，已恢复原设置", duration: 4.0)
+                self.showToast(UulanL10n.tr("新设置无法生效，已恢复原设置", "New settings failed; reverted to previous settings"), duration: 4.0)
             },
             onFatalFailure: { [weak self] errMsg in
                 self?.isReconnecting = false
-                self?.disconnect(reason: "新设置无法生效且恢复连接失败：\(errMsg)")
+                self?.disconnect(reason: UulanL10n.tr("新设置无法生效且恢复连接失败：\(errMsg)", "New settings failed and reconnection failed: \(errMsg)"))
             }
         )
     }
@@ -573,12 +573,12 @@ final class SessionViewModel: ObservableObject {
             applySettings(
                 settings,
                 gameModeOverride: next,
-                pendingToast: next ? "正在开启游戏模式…" : "正在关闭游戏模式…",
-                doneToast: next ? "已开启游戏模式" : "已关闭游戏模式"
+                pendingToast: next ? UulanL10n.tr("正在开启游戏模式…", "Enabling Game Mode…") : UulanL10n.tr("正在关闭游戏模式…", "Disabling Game Mode…"),
+                doneToast: next ? UulanL10n.tr("已开启游戏模式", "Game Mode enabled") : UulanL10n.tr("已关闭游戏模式", "Game Mode disabled")
             )
         } else {
             gameMode = next
-            showToast(next ? "已开启游戏模式" : "已关闭游戏模式")
+            showToast(next ? UulanL10n.tr("已开启游戏模式", "Game Mode enabled") : UulanL10n.tr("已关闭游戏模式", "Game Mode disabled"))
         }
     }
 
@@ -589,14 +589,15 @@ final class SessionViewModel: ObservableObject {
             releaseStickyModifiersAndAllKeys()
         }
         viewOnly.toggle()
-        showToast(viewOnly ? "仅观看：不会操作对方电脑" : "已恢复操作")
+        showToast(viewOnly ? UulanL10n.tr("仅观看：不会操作对方电脑", "View only: input is disabled") : UulanL10n.tr("已恢复操作", "Control restored"))
     }
 
     /// "显示屏 1（XG27UCGR）"
     func displayLabel(_ displayId: UInt32) -> String {
-        guard let idx = info.displays.firstIndex(where: { $0.id == displayId }) else { return "显示屏 \(displayId)" }
+        guard let idx = info.displays.firstIndex(where: { $0.id == displayId }) else { return UulanL10n.tr("显示屏 \(displayId)", "Display \(displayId)") }
         let name = info.displays[idx].name
-        return name.isEmpty ? "显示屏 \(idx + 1)" : "显示屏 \(idx + 1)（\(name)）"
+        let base = UulanL10n.tr("显示屏 \(idx + 1)", "Display \(idx + 1)")
+        return name.isEmpty ? base : UulanL10n.tr("\(base)（\(name)）", "\(base) (\(name))")
     }
 
     func switchDisplay(to displayId: UInt32) {
@@ -605,8 +606,8 @@ final class SessionViewModel: ObservableObject {
         applySettings(
             settings,
             displayId: displayId,
-            pendingToast: "正在切换到 \(label)…",
-            doneToast: "已切换到 \(label)"
+            pendingToast: UulanL10n.tr("正在切换到 \(label)…", "Switching to \(label)…"),
+            doneToast: UulanL10n.tr("已切换到 \(label)", "Switched to \(label)")
         )
     }
 
@@ -680,7 +681,7 @@ final class SessionViewModel: ObservableObject {
 
     func togglePrivacy() {
         let on = privacyState == P.privacyOn
-        showToast(on ? "正在关闭隐私屏…" : "正在开启隐私屏…")
+        showToast(on ? UulanL10n.tr("正在关闭隐私屏…", "Turning off Privacy Screen…") : UulanL10n.tr("正在开启隐私屏…", "Turning on Privacy Screen…"))
         session.privacy(on ? P.privacyModeOff : P.privacyModeCover)
     }
 
@@ -696,7 +697,7 @@ final class SessionViewModel: ObservableObject {
     /// 熄屏: the host's displays go dark (or come back).
     func toggleDisplaysOff() {
         let on = privacyState == P.privacyDisplaysOff
-        showToast(on ? "正在恢复对方的显示器…" : "正在关闭对方的显示器（熄屏要几秒）…")
+        showToast(on ? UulanL10n.tr("正在恢复对方的显示器…", "Turning remote displays back on…") : UulanL10n.tr("正在关闭对方的显示器（熄屏要几秒）…", "Turning off remote displays…"))
         session.privacy(on ? P.privacyModeOff : P.privacyModeDisplaysOff)
     }
 
@@ -709,11 +710,11 @@ final class SessionViewModel: ObservableObject {
             }
             hasPrivacyImage = false
             session.syncPrivacyImage()
-            showToast("隐私屏已恢复为黑屏")
+            showToast(UulanL10n.tr("隐私屏已恢复为黑屏", "Privacy screen reset to black"))
             return
         }
         guard let jpeg = Self.encodePrivacyJPEG(rawData) else {
-            showToast("读取图片失败，请选择其他图片")
+            showToast(UulanL10n.tr("读取图片失败，请选择其他图片", "Failed to read image; choose another file"))
             return
         }
         if let err = MobileBridge.setPrivacyImage(jpeg) {
@@ -722,7 +723,7 @@ final class SessionViewModel: ObservableObject {
         }
         hasPrivacyImage = true
         session.syncPrivacyImage()
-        showToast("隐私屏图片已更新（开启隐私屏时将在对方电脑显示）")
+        showToast(UulanL10n.tr("隐私屏图片已更新（开启隐私屏时将在对方电脑显示）", "Privacy screen image updated (will show on remote when Privacy Screen is on)"))
     }
 
     /// At most 4K, and in sRGB: a photo is often in Display P3, and a Windows host doesn't look at the
@@ -745,12 +746,12 @@ final class SessionViewModel: ObservableObject {
     /// 释放所有按键: for a key or button the host thinks is still down.
     func releaseAllInput() {
         releaseStickyModifiersAndAllKeys()
-        showToast("已释放所有按键")
+        showToast(UulanL10n.tr("已释放所有按键", "All keys released"))
     }
 
     func requestKeyframe() {
         session.requestKeyframe()
-        showToast("已刷新画面")
+        showToast(UulanL10n.tr("已刷新画面", "Refresh requested"))
     }
 
     // MARK: - Keyboard, Combos & Modifiers
@@ -815,7 +816,7 @@ final class SessionViewModel: ObservableObject {
         }
         // CJK / emoji text from iOS IME: push to remote clipboard and paste!
         guard settings.clipboard && info.clipboard else {
-            showToast("请先开启剪贴板同步以输入中文/符号")
+            showToast(UulanL10n.tr("请先开启剪贴板同步以输入中文/符号", "Enable Clipboard sync first to type non-ASCII characters"))
             return
         }
         lastAppliedRemoteText = text
@@ -873,7 +874,7 @@ final class SessionViewModel: ObservableObject {
                     sess.clipboardFiles(clipJson)
                 } else {
                     sess.withdrawClipboardFiles()
-                    DispatchQueue.main.async { self.showToast("图片太大，没有同步到对方") }
+                    DispatchQueue.main.async { self.showToast(UulanL10n.tr("图片太大，没有同步到对方", "Image is too large to sync")) }
                 }
             }
         }
@@ -885,7 +886,7 @@ final class SessionViewModel: ObservableObject {
         hostClipGen &+= 1
         guard settings.clipboard, let tops = clip["tops"] as? [[Any]], !tops.isEmpty,
               let clipId = (clip["id"] as? NSNumber)?.uint32Value, clipId != 0 else { return }
-        let label = clip["label"] as? String ?? "\(tops.count) 项"
+        let label = clip["label"] as? String ?? UulanL10n.tr("\(tops.count) 项", "\(tops.count) items")
         if clip["image"] as? Bool == true {
             let gen = hostClipGen
             let vid = viewerId
@@ -902,7 +903,7 @@ final class SessionViewModel: ObservableObject {
                         guard !self.isClosed, gen == self.hostClipGen, let png, !png.isEmpty else { return }
                         UIPasteboard.general.setData(png, forPasteboardType: UTType.png.identifier)
                         self.lastPasteboardChangeCount = UIPasteboard.general.changeCount
-                        self.showToast("已复制对方的图片，可直接粘贴")
+                        self.showToast(UulanL10n.tr("已复制对方的图片，可直接粘贴", "Remote image copied to clipboard"))
                     }
                 }
             }
@@ -911,9 +912,9 @@ final class SessionViewModel: ObservableObject {
         let total = (clip["total"] as? NSNumber)?.uint64Value
         if let total, total <= Self.autoReceiveLimit {
             pullRemoteCopiedFiles(quiet: true)
-            showToast("正在接收对方复制的\(label)…")
+            showToast(UulanL10n.tr("正在接收对方复制的\(label)…", "Receiving copied \(label) from remote…"))
         } else {
-            showToast("对方复制了\(label)（较大），可在「操作 › 更多 › 文件传输」中接收", duration: 4.5)
+            showToast(UulanL10n.tr("对方复制了\(label)（较大），可在「操作 › 更多 › 文件传输」中接收", "Remote copied \(label) (large). Receive it from Controls › More › File transfer."), duration: 4.5)
         }
     }
 
@@ -930,16 +931,16 @@ final class SessionViewModel: ObservableObject {
 
     func sendClipboardNow() {
         guard settings.clipboard, info.clipboard else {
-            showToast("剪贴板同步未开启")
+            showToast(UulanL10n.tr("剪贴板同步未开启", "Clipboard sync is disabled"))
             return
         }
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
-            showToast("本机剪贴板为空")
+            showToast(UulanL10n.tr("本机剪贴板为空", "Local clipboard is empty"))
             return
         }
         lastAppliedRemoteText = text
         session.clipboard(text)
-        showToast("已发送本机文本剪贴板")
+        showToast(UulanL10n.tr("已发送本机文本剪贴板", "Clipboard text sent"))
     }
 
     // MARK: - File Transfers
@@ -970,7 +971,10 @@ final class SessionViewModel: ObservableObject {
 
     func openRemoteFilesBrowser() {
         guard info.fileBrowse else {
-            showToast("对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」", duration: 5.0)
+            showToast(UulanL10n.tr(
+                "对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」",
+                "Remote uulan is too old to browse files. Update the remote, or copy files there and use \"Receive copied files\"."
+            ), duration: 5.0)
             return
         }
         ensureFileLinkAsync { [weak self] ok in
@@ -979,7 +983,7 @@ final class SessionViewModel: ObservableObject {
                 self.showControlPanel = false
                 self.showRemoteFilesSheet = true
             } else {
-                self.showToast("无法建立文件传输连接")
+                self.showToast(UulanL10n.tr("无法建立文件传输连接", "Failed to open file link"))
             }
         }
     }
@@ -994,7 +998,7 @@ final class SessionViewModel: ObservableObject {
             guard let self else { return }
             guard ok else {
                 self.cleanupStagedSendURLs()
-                self.showToast("无法建立文件传输连接")
+                self.showToast(UulanL10n.tr("无法建立文件传输连接", "Failed to open file link"))
                 return
             }
             let paths = urls.map(\.path)
@@ -1003,12 +1007,14 @@ final class SessionViewModel: ObservableObject {
                 let sent = MobileBridge.sendFiles(viewerId: vid, paths: paths)
                 DispatchQueue.main.async {
                     if sent {
-                        let name = urls.first?.lastPathComponent ?? "文件"
-                        let label = urls.count == 1 ? "「\(name)」" : "「\(name)」等 \(urls.count) 项"
-                        self.showToast("正在发送\(label)…")
+                        let name = urls.first?.lastPathComponent ?? UulanL10n.tr("文件", "file")
+                        let label = urls.count == 1
+                            ? UulanL10n.tr("「\(name)」", "\"\(name)\"")
+                            : UulanL10n.tr("「\(name)」等 \(urls.count) 项", "\"\(name)\" and \(urls.count - 1) more")
+                        self.showToast(UulanL10n.tr("正在发送\(label)…", "Sending \(label)…"))
                     } else {
                         self.cleanupStagedSendURLs()
-                        self.showToast("发送失败：文件连接未就绪")
+                        self.showToast(UulanL10n.tr("发送失败：文件连接未就绪", "Send failed: file link not ready"))
                     }
                 }
             }
@@ -1028,11 +1034,11 @@ final class SessionViewModel: ObservableObject {
         ensureFileLinkAsync { [weak self] ok in
             guard let self else { return }
             guard ok else {
-                self.showToast("无法建立文件传输连接")
+                self.showToast(UulanL10n.tr("无法建立文件传输连接", "Failed to open file link"))
                 return
             }
             self.session.filePull()
-            if !quiet { self.showToast("正在请求对方发送复制的文件…") }
+            if !quiet { self.showToast(UulanL10n.tr("正在请求对方发送复制的文件…", "Requesting copied files from remote…")) }
         }
     }
 

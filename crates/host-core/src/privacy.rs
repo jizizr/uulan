@@ -277,16 +277,31 @@ impl PrivacyCtl {
                 match (seen.on, to) {
                     // It was there all the time, only the picture stood still.
                     (None, Place::Home) => {}
-                    (None, Place::Virtual) => link.notice("对方的显示器断开了，画面改用虚拟显示器"),
-                    (None, Place::Other) => link.notice("正在看的显示器断开了，画面换到了对方的另一块显示器"),
-                    (Some(_), _) => link.notice("对方的显示器接回来了，画面已换回去"),
+                    (None, Place::Virtual) => link.notice(uulan_core::i18n::tr(
+                        "对方的显示器断开了，画面改用虚拟显示器",
+                        "Remote display disconnected; switched to a virtual display.",
+                    )),
+                    (None, Place::Other) => link.notice(uulan_core::i18n::tr(
+                        "正在看的显示器断开了，画面换到了对方的另一块显示器",
+                        "The current display disconnected; switched to another display.",
+                    )),
+                    (Some(_), _) => link.notice(uulan_core::i18n::tr(
+                        "对方的显示器接回来了，画面已换回去",
+                        "Remote display reconnected; switched back.",
+                    )),
                 }
             }
             Err(e) => {
                 log(format!("the picture can't go to {to:?} ({seen:?}): {e:#}"));
                 if first && seen.on.is_none() {
-                    let what = if seen.home { "对方的画面停住了" } else { "对方的显示器断开了，画面停住了" };
-                    link.notice(&format!("{what}（{}），正在重试", reason(&e)));
+                    let msg = if uulan_core::i18n::is_en() {
+                        let what = if seen.home { "Remote video paused" } else { "Remote display disconnected and video paused" };
+                        format!("{what} ({}); retrying", reason(&e))
+                    } else {
+                        let what = if seen.home { "对方的画面停住了" } else { "对方的显示器断开了，画面停住了" };
+                        format!("{what}（{}），正在重试", reason(&e))
+                    };
+                    link.notice(&msg);
                 }
             }
         }

@@ -452,10 +452,16 @@ pub enum Status {
 
 pub fn status() -> Status {
     unsafe {
-        let Ok((_set, found)) = find() else { return Status::Missing("查不到这台电脑的显示设备".into()) };
+        let Ok((_set, found)) = find() else {
+            return Status::Missing(uulan_core::i18n::tr("查不到这台电脑的显示设备", "Could not query display devices").into());
+        };
         let Some(d) = found.choose() else { return Status::Missing(not_installed()) };
         match problem_code(&d.data) {
-            Some(code) => Status::Missing(format!("虚拟显示器驱动有问题（设备管理器里的代码 {code}）")),
+            Some(code) => Status::Missing(if uulan_core::i18n::is_en() {
+                format!("Virtual display driver issue (Device Manager code {code})")
+            } else {
+                format!("虚拟显示器驱动有问题（设备管理器里的代码 {code}）")
+            }),
             None if is_ours(&d.id) => Status::Ready,
             None => Status::Borrowed,
         }
@@ -464,9 +470,19 @@ pub fn status() -> Status {
 
 fn not_installed() -> String {
     match remembered(VDD_ERROR) {
-        _ if super::service::state().is_none() => "没有装 uulan 系统服务，虚拟显示器驱动随它一起装".into(),
-        Some(e) => format!("虚拟显示器驱动没有装上：{e}"),
-        None => "虚拟显示器驱动没有装上".into(),
+        _ if super::service::state().is_none() => uulan_core::i18n::tr(
+            "没有装 uulan 系统服务，虚拟显示器驱动随它一起装",
+            "The uulan system service is not installed (it installs the virtual display driver)",
+        )
+        .into(),
+        Some(e) => {
+            if uulan_core::i18n::is_en() {
+                format!("Virtual display driver not installed: {e}")
+            } else {
+                format!("虚拟显示器驱动没有装上：{e}")
+            }
+        }
+        None => uulan_core::i18n::tr("虚拟显示器驱动没有装上", "Virtual display driver is not installed").into(),
     }
 }
 
@@ -689,7 +705,11 @@ impl State {
         }
         if !matches!(&self.on, Some(On::Ours { devices, .. }) if !devices.is_empty()) {
             let Some(d) = found.choose() else {
-                let fix = if super::service::state().is_some() { "；在那台电脑的 uulan「本机」页点「重新安装」" } else { "" };
+                let fix = if super::service::state().is_some() {
+                    uulan_core::i18n::tr("；在那台电脑的 uulan「本机」页点「重新安装」", "; click \"Reinstall\" on the Host page on that PC")
+                } else {
+                    ""
+                };
                 bail!("{}{fix}", not_installed());
             };
             // Left on by an earlier host. (Installing the driver for another program's turned them on as
@@ -708,7 +728,9 @@ impl State {
             }
             self.on = Some(On::Ours { own, devices: Vec::new() });
         }
-        let Some(On::Ours { own: was, devices }) = &mut self.on else { bail!("虚拟显示器不见了") };
+        let Some(On::Ours { own: was, devices }) = &mut self.on else {
+            bail!("{}", uulan_core::i18n::tr("虚拟显示器不见了", "Virtual display disappeared"))
+        };
         let size = size_for(spec, own);
         let same_viewer = (was.width, was.height) == (own.width, own.height);
         if !same_viewer || devices.len() == found.ours.len() && !devices.iter().any(|d| d.1 == size) {
@@ -730,7 +752,7 @@ impl State {
                 Err(e) => log(format!("virtual monitor for {}x{}: {e:#}", s.width, s.height)),
             }
         }
-        let d = devices.iter().find(|d| d.1 == size).ok_or_else(|| anyhow!("虚拟显示器不见了"))?;
+        let d = devices.iter().find(|d| d.1 == size).ok_or_else(|| anyhow!("{}", uulan_core::i18n::tr("虚拟显示器不见了", "Virtual display disappeared")))?;
         Ok(d.0.clone())
     }
 

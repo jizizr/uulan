@@ -166,8 +166,13 @@ impl Udp {
         let _ = s.set_send_buffer_size(4 << 20);
         let _ = s.set_recv_buffer_size(1 << 20);
         let _ = s.set_tos(0xB8);
-        s.bind(&SocketAddr::from(([0, 0, 0, 0], port)).into())
-            .with_context(|| format!("UDP 端口 {port} 已被占用：另一个 uulan（或别的程序）正在用它，退出它后再打开「允许被控」"))?;
+        s.bind(&SocketAddr::from(([0, 0, 0, 0], port)).into()).with_context(|| {
+            if uulan_core::i18n::is_en() {
+                format!("UDP port {port} is already in use: another uulan instance (or another app) is using it. Quit it and turn on \"Allow remote control\" again.")
+            } else {
+                format!("UDP 端口 {port} 已被占用：另一个 uulan（或别的程序）正在用它，退出它后再打开「允许被控」")
+            }
+        })?;
         let sock: UdpSocket = s.into();
         let port = sock.local_addr().map(|a| a.port()).unwrap_or(port);
         Ok(Arc::new(Udp {

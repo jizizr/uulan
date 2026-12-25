@@ -4,17 +4,30 @@
 
 import { card, choice, go, heading, note, segments, slider, toggle } from './controls.js';
 import { $, el, icon } from './dom.js';
+import { tr } from './i18n.js';
 
-export const TOUCH_MODES = [
-  { id: 'direct', title: '屏幕触控', note: '点哪里就是哪里：轻点左键，长按右键，按住拖动，双指滑动滚动' },
-  { id: 'trackpad', title: '鼠标指针', note: '屏幕当触控板：单指移动指针，轻点左键，双指轻点右键，长按后拖动，双指滑动滚动' },
+export const touchModes = () => [
+  { id: 'direct', title: tr('屏幕触控', 'Direct Touch'), note: tr('点哪里就是哪里：轻点左键，长按右键，按住拖动，双指滑动滚动', 'Tap to click, long-press to right-click, drag to move, two fingers to scroll') },
+  { id: 'trackpad', title: tr('鼠标指针', 'Trackpad'), note: tr('屏幕当触控板：单指移动指针，轻点左键，双指轻点右键，长按后拖动，双指滑动滚动', 'Drag to move cursor, tap to click, two-finger tap to right-click, two-finger drag to scroll') },
 ];
-export const HIDING = [['never', '始终显示'], ['game', '游戏模式时隐藏'], ['always', '一直收起']];
-export const speed = (s) => slider('指针速度', { value: s.prefs.sensitivity, min: 0.25, max: 2.5, step: 0.05, say: (v) => `${v.toFixed(2)}×`, set: (v) => s.pref('sensitivity', v) });
+export const hidingChoices = () => [['never', tr('始终显示', 'Always visible')], ['game', tr('游戏模式时隐藏', 'Hide in Game Mode')], ['always', tr('一直收起', 'Auto-hide')]];
+export const speed = (s) => slider(tr('指针速度', 'Pointer speed'), { value: s.prefs.sensitivity, min: 0.25, max: 2.5, step: 0.05, say: (v) => `${v.toFixed(2)}×`, set: (v) => s.pref('sensitivity', v) });
 
-const TITLES = { display: '显示', screen: '超级屏', codec: '编码', resolution: '传输分辨率上限', security: '安全', input: '鼠标与键盘', keys: '按键映射', more: '更多', files: '文件传输', network: '网络状态', hiding: '自动隐藏工具栏' };
+const titles = () => ({
+  display: tr('显示', 'Display'),
+  screen: tr('超级屏', 'Super Screen'),
+  codec: tr('编码', 'Codec'),
+  resolution: tr('传输分辨率上限', 'Max resolution'),
+  security: tr('安全', 'Security'),
+  input: tr('鼠标与键盘', 'Mouse & Keyboard'),
+  keys: tr('按键映射', 'Key mapping'),
+  more: tr('更多', 'More'),
+  files: tr('文件传输', 'File transfer'),
+  network: tr('网络状态', 'Network'),
+  hiding: tr('自动隐藏工具栏', 'Auto-hide toolbar'),
+});
 /** Why an entry can't be used, which the menu says at its end in brackets. */
-const why = (e) => (e?.enabled === false ? /（([^（）]*)）$/.exec(e.label)?.[1] : null);
+const why = (e) => (e?.enabled === false ? /[（(]([^（）()]*)[）)]$/.exec(e.label)?.[1] : null);
 
 export class Panel {
   /**
@@ -67,7 +80,7 @@ export class Panel {
     const page = this.path.at(-1), old = this.box.querySelector('.page'), at = way ? 0 : old?.scrollTop ?? 0;
     const tiles = way ? 0 : this.box.querySelector('.tiles')?.scrollLeft ?? 0;
     const head = page
-      ? el('header', {}, el('button', { 'aria-label': '返回', onclick: () => this.back() }, icon('back')), el('h2', {}, TITLES[page]))
+      ? el('header', {}, el('button', { 'aria-label': tr('返回', 'Back'), onclick: () => this.back() }, icon('back')), el('h2', {}, titles()[page]))
       : this.shield(ui);
     const body = el('div', { class: `page ${way ?? ''}` }, ...this[page ?? 'root'](ui, ui.items).flat().filter(Boolean));
     this.box.replaceChildren(head, body);
@@ -85,7 +98,7 @@ export class Panel {
   }
 
   facts() {
-    return [['对方', this.s.host()], ...(this.s.stats()?.rows ?? []), ['解码', this.s.decoder()]];
+    return [[tr('对方', 'Host'), this.s.host()], ...(this.s.stats()?.rows ?? []), [tr('解码', 'Decoder'), this.s.decoder()]];
   }
 
   // ---- pages ----
@@ -93,9 +106,9 @@ export class Panel {
   /** Whether whoever is at the other computer can see what is done there. */
   shield(ui) {
     const [name, text, cls] = {
-      cover: ['security', '隐私屏已开启，对方屏幕看不到操作', 'good'],
-      dark: ['security', '对方屏幕已熄灭', 'good'],
-      off: ['seen', '对方屏幕能看到你的操作', 'warn'],
+      cover: ['security', tr('隐私屏已开启，对方屏幕看不到操作', 'Privacy Screen is on; remote screen is hidden'), 'good'],
+      dark: ['security', tr('对方屏幕已熄灭', 'Remote display is off'), 'good'],
+      off: ['seen', tr('对方屏幕能看到你的操作', 'Remote screen is visible'), 'warn'],
     }[ui.privacy];
     return el('button', { class: `shield ${cls}`, onclick: () => this.go('security') }, icon(name), text, icon('forward'));
   }
@@ -108,31 +121,32 @@ export class Panel {
       this.shut();
       run();
     };
-    const mode = TOUCH_MODES.find((m) => m.id === s.prefs.mode);
+    const modes = touchModes();
+    const mode = modes.find((m) => m.id === s.prefs.mode);
     return [
       el('div', { class: 'tiles' }, ...[
-        tile('disconnect', '退出远控', away(() => s.pick(items.Disconnect.id)), { cls: 'bad' }),
-        s.fullscreen && tile(s.full() ? 'exit_fullscreen' : 'fullscreen', s.full() ? '退出全屏' : '全屏', away(s.fullscreen)),
-        s.turn && tile('rotate', '旋转屏幕', away(s.turn)),
-        tile(items.Audio.checked ? 'audio' : 'audio_off', '声音', () => s.pick(items.Audio.id), { on: items.Audio.checked }),
-        tile('eye', '仅观看', () => {
+        tile('disconnect', tr('退出远控', 'Disconnect'), away(() => s.pick(items.Disconnect.id)), { cls: 'bad' }),
+        s.fullscreen && tile(s.full() ? 'exit_fullscreen' : 'fullscreen', s.full() ? tr('退出全屏', 'Exit fullscreen') : tr('全屏', 'Fullscreen'), away(s.fullscreen)),
+        s.turn && tile('rotate', tr('旋转屏幕', 'Rotate'), away(s.turn)),
+        tile(items.Audio.checked ? 'audio' : 'audio_off', tr('声音', 'Audio'), () => s.pick(items.Audio.id), { on: items.Audio.checked }),
+        tile('eye', tr('仅观看', 'View only'), () => {
           s.watch(!s.watching());
           this.draw();
         }, { on: s.watching() }),
-        s.layout.zoomed ? tile('whole', '完整显示', s.whole) : tile('fill', '铺满屏幕', s.fill),
-        tile('paste', '粘贴', away(s.paste)),
-        tile('refresh', '刷新画面', () => s.pick(items.Refresh.id)),
+        s.layout.zoomed ? tile('whole', tr('完整显示', 'Fit'), s.whole) : tile('fill', tr('铺满屏幕', 'Fill'), s.fill),
+        tile('paste', tr('粘贴', 'Paste'), away(s.paste)),
+        tile('refresh', tr('刷新画面', 'Refresh'), () => s.pick(items.Refresh.id)),
       ].filter(Boolean)),
-      heading('操作'),
-      card(toggle('游戏模式', ui.game, away(() => s.pick(items.Game.id)), { note: '指针锁在对方画面里，适合转视角的游戏' })),
+      heading(tr('操作', 'Controls')),
+      card(toggle(tr('游戏模式', 'Game Mode'), ui.game, away(() => s.pick(items.Game.id)), { note: tr('指针锁在对方画面里，适合转视角的游戏', 'Locks pointer inside the remote view for games') })),
       card(
-        el('div', { class: 'pad' }, segments(TOUCH_MODES, s.prefs.mode, (v) => {
+        el('div', { class: 'pad' }, segments(modes, s.prefs.mode, (v) => {
           s.pref('mode', v);
           this.draw();
         }), note(mode.note)),
-        s.prefs.mode === 'trackpad' && toggle('显示鼠标按键', s.prefs.buttons, (on) => s.pref('buttons', on)),
+        s.prefs.mode === 'trackpad' && toggle(tr('显示鼠标按键', 'Show mouse buttons'), s.prefs.buttons, (on) => s.pref('buttons', on)),
       ),
-      card(...['display', 'security', 'input', 'more'].map((p) => go(TITLES[p], () => this.go(p)))),
+      card(...['display', 'security', 'input', 'more'].map((p) => go(titles()[p], () => this.go(p)))),
     ];
   }
 
@@ -141,35 +155,35 @@ export class Panel {
     const picked = (list) => list.find((e) => e.checked)?.id;
     const at = items.Quality.findIndex((e) => e.checked);
     const parts = [
-      heading('帧率与画质'),
+      heading(tr('帧率与画质', 'Frame rate & Quality')),
       card(
         el('div', { class: 'pad' },
-          segments(items.Fps.toReversed().map((e) => ({ id: e.id, title: e.label.replace(' ', '') })), picked(items.Fps), s.pick, { label: '帧率' }),
-          segments([{ id: false, title: '预设画质' }, { id: true, title: '自定义码率' }], custom, (on) => (on ? s.ask({ do: 'mbps', mbps: set.custom_mbps }) : s.pick(items.Quality[2].id))),
-          !custom && segments(items.Quality.slice(0, -1).map((e, i) => ({ id: e.id, title: s.qualities()[i], detail: `${ui.mbps[i]}M` })), picked(items.Quality), s.pick, { label: '画质' })),
-        custom && slider('码率上限', { value: set.custom_mbps, min: 2, max: 400, step: 2, say: (v) => `${v} Mbit/s`, set: (v) => s.ask({ do: 'mbps', mbps: v }) }),
-        el('div', { class: 'pad' }, note(`画面一直在动时最多约 ${Math.round((ui.mbps[at] * 60) / 8)} MB/分钟，不动时少得多`))),
+          segments(items.Fps.toReversed().map((e) => ({ id: e.id, title: e.label.replace(' ', '') })), picked(items.Fps), s.pick, { label: tr('帧率', 'Frame rate') }),
+          segments([{ id: false, title: tr('预设画质', 'Preset') }, { id: true, title: tr('自定义码率', 'Custom') }], custom, (on) => (on ? s.ask({ do: 'mbps', mbps: set.custom_mbps }) : s.pick(items.Quality[2].id))),
+          !custom && segments(items.Quality.slice(0, -1).map((e, i) => ({ id: e.id, title: s.qualities()[i], detail: `${ui.mbps[i]}M` })), picked(items.Quality), s.pick, { label: tr('画质', 'Quality') })),
+        custom && slider(tr('码率上限', 'Bitrate limit'), { value: set.custom_mbps, min: 2, max: 400, step: 2, say: (v) => `${v} Mbit/s`, set: (v) => s.ask({ do: 'mbps', mbps: v }) }),
+        el('div', { class: 'pad' }, note(tr(`画面一直在动时最多约 ${Math.round((ui.mbps[at] * 60) / 8)} MB/分钟，不动时少得多`, `Up to ~${Math.round((ui.mbps[at] * 60) / 8)} MB/min with continuous motion; much less when idle`)))),
     ];
     if (ui.displays.length || items.SuperScreen) {
-      parts.push(heading('多显示屏管理'), card(
+      parts.push(heading(tr('多显示屏管理', 'Displays')), card(
         ...ui.displays.map((d) => choice(d.label, d.current, () => s.pick(d.id), { detail: d.tip })),
-        items.SuperScreen && go(TITLES.screen, () => this.go('screen'), { value: items.SuperScreen.some((e) => e.checked) ? '已开启' : '关闭' })));
+        items.SuperScreen && go(titles().screen, () => this.go('screen'), { value: items.SuperScreen.some((e) => e.checked) ? tr('已开启', 'On') : tr('关闭', 'Off') })));
     }
-    const chosen = (list) => list.find((e) => e.checked)?.label.replace(/（.*/, '');
+    const chosen = (list) => list.find((e) => e.checked)?.label.replace(/[（(].*/, '').trim();
     const flag = (e, title, small) => toggle(title, e.checked, () => s.pick(e.id), { note: why(e) ?? small, off: e.enabled === false });
-    parts.push(heading('画面'), card(
-      go(TITLES.resolution, () => this.go('resolution'), { value: chosen(items.Resolution) }),
-      go(TITLES.codec, () => this.go('codec'), { value: chosen(items.Codec) }),
-      flag(items.Chroma444, '4:4:4 清晰文字', '小字和彩色文字更清楚，码率更高'),
-      flag(items.Regions, '局部更新', '只传屏幕上变化的部分'),
-      flag(items.CursorInVideo, '光标画进视频')),
-    note('画面按这块屏幕的大小传，放大后自动换成更清楚的一档，不用手动调分辨率。'));
+    parts.push(heading(tr('画面', 'Video')), card(
+      go(titles().resolution, () => this.go('resolution'), { value: chosen(items.Resolution) }),
+      go(titles().codec, () => this.go('codec'), { value: chosen(items.Codec) }),
+      flag(items.Chroma444, tr('4:4:4 清晰文字', '4:4:4 Clear Text'), tr('小字和彩色文字更清楚，码率更高', 'Sharper small and colored text; higher bitrate')),
+      flag(items.Regions, tr('局部更新', 'Region updates'), tr('只传屏幕上变化的部分', 'Stream only changed regions')),
+      flag(items.CursorInVideo, tr('光标画进视频', 'Render cursor in video'))),
+    note(tr('画面按这块屏幕的大小传，放大后自动换成更清楚的一档，不用手动调分辨率。', 'Video scales to your screen automatically and sharpens when zoomed in.')));
     return parts;
   }
 
   screen(ui, items) {
     return [
-      note('对方的窗口集中到一块选定大小的虚拟显示器上，实体显示器不出画面。再点一次恢复。'),
+      note(tr('对方的窗口集中到一块选定大小的虚拟显示器上，实体显示器不出画面。再点一次恢复。', 'Moves remote windows onto a virtual display and blanks physical screens. Click again to restore.')),
       // (The one that is on is picked again to end it.)
       card(...items.SuperScreen.map((e) => choice(e.label, false, () => this.s.pick(e.id))).map((b, i) => {
         b.setAttribute('aria-checked', items.SuperScreen[i].checked);
@@ -187,30 +201,30 @@ export class Panel {
   }
 
   resolution(ui, items) {
-    return [this.choices(items.Resolution), note('一般不用限制。对方显卡编码太慢、帧率上不去时再选低一档。')];
+    return [this.choices(items.Resolution), note(tr('一般不用限制。对方显卡编码太慢、帧率上不去时再选低一档。', 'Usually no limit is needed. Lower only if the remote encoder struggles.'))];
   }
 
   security(ui, items) {
     const { s } = this, { Privacy: cover, DisplayOff: dark, PickPrivacyImage: image, ClearPrivacyImage: black } = items;
-    if (!cover && !dark) return [note('对方的系统不支持隐私屏。')];
+    if (!cover && !dark) return [note(tr('对方的系统不支持隐私屏。', 'Privacy Screen is not supported on the remote OS.'))];
     return [
       card(
-        cover && toggle('隐私屏', cover.checked, () => s.pick(cover.id), { note: '对方屏幕盖黑，这边照常看到桌面' }),
-        dark && toggle('熄屏', dark.checked, () => s.pick(dark.id), { note: '对方的显示器不出画面，断开后自动恢复' })),
+        cover && toggle(tr('隐私屏', 'Privacy Screen'), cover.checked, () => s.pick(cover.id), { note: tr('对方屏幕盖黑，这边照常看到桌面', 'Covers the remote screen while you continue viewing') }),
+        dark && toggle(tr('熄屏', 'Display Off'), dark.checked, () => s.pick(dark.id), { note: tr('对方的显示器不出画面，断开后自动恢复', 'Turns off remote physical displays; restores on disconnect') })),
       image && card(
-        go('隐私屏图片', () => s.pick(image.id), { value: black.enabled ? '更换' : '选择图片', once: true }),
-        black.enabled && go('恢复黑屏', () => s.pick(black.id), { once: true, tint: 'warn' })),
+        go(tr('隐私屏图片', 'Privacy screen image'), () => s.pick(image.id), { value: black.enabled ? tr('更换', 'Change') : tr('选择图片', 'Choose'), once: true }),
+        black.enabled && go(tr('恢复黑屏', 'Reset to black'), () => s.pick(black.id), { once: true, tint: 'warn' })),
     ];
   }
 
   input(ui, items) {
     const { s } = this;
     return [
-      heading('鼠标'),
-      card(speed(s), toggle('自然滚动', s.prefs.natural, (on) => s.pref('natural', on), { note: '双指滑动时，画面跟着手指走' }),
-        s.buzzes && toggle('震动反馈', s.prefs.buzz, (on) => s.pref('buzz', on))),
-      heading('键盘'),
-      card(items.MapKey && go(TITLES.keys, () => this.go('keys'), { note: '接了实体键盘时用' }), go('释放所有按键', s.release, { once: true })),
+      heading(tr('鼠标', 'Mouse')),
+      card(speed(s), toggle(tr('自然滚动', 'Natural scrolling'), s.prefs.natural, (on) => s.pref('natural', on), { note: tr('双指滑动时，画面跟着手指走', 'Content follows fingers when scrolling') }),
+        s.buzzes && toggle(tr('震动反馈', 'Haptics'), s.prefs.buzz, (on) => s.pref('buzz', on))),
+      heading(tr('键盘', 'Keyboard')),
+      card(items.MapKey && go(titles().keys, () => this.go('keys'), { note: tr('接了实体键盘时用', 'For physical keyboards') }), go(tr('释放所有按键', 'Release all keys'), s.release, { once: true })),
     ];
   }
 
@@ -219,7 +233,7 @@ export class Panel {
     const subs = ui.menus.devices.filter((e) => e.items && /→/.test(e.label));
     return [
       ...subs.flatMap((e) => [heading(e.label), this.choices(e.items)]),
-      card(go('还原默认按键', () => this.s.pick(ui.items.ResetKeys.id), { once: true, off: !ui.items.ResetKeys.enabled })),
+      card(go(tr('还原默认按键', 'Reset keys to default'), () => this.s.pick(ui.items.ResetKeys.id), { once: true, off: !ui.items.ResetKeys.enabled })),
     ];
   }
 
@@ -227,14 +241,14 @@ export class Panel {
     const { s } = this;
     return [
       card(
-        go(TITLES.files, () => this.go('files')),
-        go(TITLES.network, () => this.go('network'), { value: s.stats()?.rows.find(([k]) => k === '网络')?.[1] }),
-        go(TITLES.hiding, () => this.go('hiding'), { value: HIDING.find(([id]) => id === s.prefs.hide)[1] })),
-      card(toggle('剪贴板同步', items.Clipboard.checked, () => s.pick(items.Clipboard.id)), go('粘贴本机文字', () => {
+        go(titles().files, () => this.go('files')),
+        go(titles().network, () => this.go('network'), { value: s.stats()?.rows.find(([k]) => k === '网络' || k === 'Network')?.[1] }),
+        go(titles().hiding, () => this.go('hiding'), { value: hidingChoices().find(([id]) => id === s.prefs.hide)[1] })),
+      card(toggle(tr('剪贴板同步', 'Clipboard sync'), items.Clipboard.checked, () => s.pick(items.Clipboard.id)), go(tr('粘贴本机文字', 'Paste local text'), () => {
         this.shut();
         s.paste();
       }, { once: true })),
-      card(toggle('保持屏幕常亮', s.prefs.awake, (on) => s.pref('awake', on))),
+      card(toggle(tr('保持屏幕常亮', 'Keep screen awake'), s.prefs.awake, (on) => s.pref('awake', on))),
     ];
   }
 
@@ -245,24 +259,24 @@ export class Panel {
       s.pick(e.id);
     }, { once: true, tint });
     return [
-      card(row(items.SendFiles, '发送文件…'), row(items.BrowseFiles, '从对方下载…'), row(items.PullFiles, '接收对方复制的文件')),
-      items.CancelFiles.enabled && card(row(items.CancelFiles, '取消所有传输', 'bad')),
+      card(row(items.SendFiles, tr('发送文件…', 'Send files…')), row(items.BrowseFiles, tr('从对方下载…', 'Download from remote…')), row(items.PullFiles, tr('接收对方复制的文件', 'Receive copied files'))),
+      items.CancelFiles.enabled && card(row(items.CancelFiles, tr('取消所有传输', 'Cancel all transfers'), 'bad')),
     ];
   }
 
   network(ui, items) {
     const fact = (name, value) => el('div', { class: 'fact' }, name, el('b', {}, value));
-    return [card(...this.facts().map((r) => fact(...r))), card(toggle('在画面旁显示统计', items.Stats.checked, () => this.s.pick(items.Stats.id)))];
+    return [card(...this.facts().map((r) => fact(...r))), card(toggle(tr('在画面旁显示统计', 'Show stats beside video'), items.Stats.checked, () => this.s.pick(items.Stats.id)))];
   }
 
   hiding() {
     const { s } = this;
     return [
-      card(...HIDING.map(([id, title]) => choice(title, s.prefs.hide === id, () => {
+      card(...hidingChoices().map(([id, title]) => choice(title, s.prefs.hide === id, () => {
         s.pref('hide', id);
         this.draw();
       }))),
-      note('收起后屏幕边上留一个小标签，点它工具栏就回来，几秒不用再自己收起。'),
+      note(tr('收起后屏幕边上留一个小标签，点它工具栏就回来，几秒不用再自己收起。', 'Leaves a small edge tab when hidden; tap it to show the toolbar briefly.')),
     ];
   }
 }
@@ -289,8 +303,8 @@ export class Rail {
     };
     this.dots = el('div', { class: 'dots' });
     this.box.append(
-      button('panel', 'center', '操作', s.panel), button('keyboard', 'devices', '键盘', s.keyboard),
-      button('desktop', 'desktop', '显示桌面', s.desktop), button('windows', 'windows', '展示所有窗口', s.windows), this.dots);
+      button('panel', 'center', tr('操作', 'Controls'), s.panel), button('keyboard', 'devices', tr('键盘', 'Keys'), s.keyboard),
+      button('desktop', 'desktop', tr('显示桌面', 'Desktop'), s.desktop), button('windows', 'windows', tr('展示所有窗口', 'Windows'), s.windows), this.dots);
     const along = (e) => (this.box.offsetWidth > this.box.offsetHeight ? e.clientX : e.clientY);
     this.box.addEventListener('pointerdown', (e) => ([from, swiped] = [along(e), false]));
     this.box.addEventListener('pointermove', (e) => {
@@ -316,6 +330,20 @@ export class Rail {
       this.s.arrange();
     }, 5000);
     this.s.arrange();
+  }
+
+  /** Updates button labels when the language changes. */
+  relabel() {
+    const labels = {
+      panel: tr('操作', 'Controls'),
+      keyboard: tr('键盘', 'Keys'),
+      desktop: tr('显示桌面', 'Desktop'),
+      windows: tr('展示所有窗口', 'Windows'),
+    };
+    for (const b of this.box.querySelectorAll('button[data-do]')) {
+      const span = b.querySelector('span');
+      if (span && labels[b.dataset.do]) span.textContent = labels[b.dataset.do];
+    }
   }
 
   draw(ui, watching) {

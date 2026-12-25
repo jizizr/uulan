@@ -71,10 +71,20 @@ pub fn check_now(current: &str) -> Result<Option<Update>, String> {
             RELEASES_URL,
         ])
         .output()
-        .map_err(|e| format!("运行 curl 失败：{e}"))?;
+        .map_err(|e| {
+            if uulan_core::i18n::is_en() {
+                format!("Failed to run curl: {e}")
+            } else {
+                format!("运行 curl 失败：{e}")
+            }
+        })?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("连不上 GitHub（{}）", err.trim()));
+        return Err(if uulan_core::i18n::is_en() {
+            format!("Could not reach GitHub ({})", err.trim())
+        } else {
+            format!("连不上 GitHub（{}）", err.trim())
+        });
     }
     // No --fail: a refusal (rate limit) comes back as JSON whose message check() shows.
     update::check(&String::from_utf8_lossy(&out.stdout), Channel::Desktop, current)
@@ -137,34 +147,58 @@ pub fn can_auto_install(u: &Update) -> bool {
 }
 
 fn temp_installer_path(name: &str) -> Result<(PathBuf, PathBuf), String> {
+    let en = uulan_core::i18n::is_en();
     if name.is_empty() || name.contains(['/', '\\']) {
-        return Err("安装包文件名无效".into());
+        return Err(uulan_core::i18n::tr("安装包文件名无效", "Invalid installer filename").into());
     }
     let dir = std::env::temp_dir().join("uulan-update");
-    fs::create_dir_all(&dir).map_err(|e| format!("无法创建临时目录：{e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| {
+        if en { format!("Could not create temp directory: {e}") } else { format!("无法创建临时目录：{e}") }
+    })?;
     let dest = dir.join(name);
     let part = dir.join(format!("{name}.part"));
     Ok((part, dest))
 }
 
 fn verify_file(path: &Path, sums: &str, name: &str) -> Result<(), String> {
-    let expected = update::parse_sha256(sums, name)
-        .ok_or_else(|| format!("校验文件里找不到 {name} 的 SHA-256，已中止安装"))?;
-    let f = File::open(path).map_err(|e| format!("读取安装包失败：{e}"))?;
-    let actual = update::sha256_hex(f).map_err(|e| format!("计算安装包校验值失败：{e}"))?;
+    let en = uulan_core::i18n::is_en();
+    let expected = update::parse_sha256(sums, name).ok_or_else(|| {
+        if en {
+            format!("SHA-256 checksum for {name} not found; installation aborted")
+        } else {
+            format!("校验文件里找不到 {name} 的 SHA-256，已中止安装")
+        }
+    })?;
+    let f = File::open(path).map_err(|e| {
+        if en { format!("Failed to read installer: {e}") } else { format!("读取安装包失败：{e}") }
+    })?;
+    let actual = update::sha256_hex(f).map_err(|e| {
+        if en { format!("Failed to compute installer checksum: {e}") } else { format!("计算安装包校验值失败：{e}") }
+    })?;
     if actual != expected {
-        return Err("安装包 SHA-256 校验不一致，文件可能已损坏，请重试或前往发布页下载".into());
+        return Err(uulan_core::i18n::tr(
+            "安装包 SHA-256 校验不一致，文件可能已损坏，请重试或前往发布页下载",
+            "Installer SHA-256 mismatch. The file may be corrupted; try again or download from the releases page.",
+        )
+        .into());
     }
     Ok(())
 }
 
 /// 下载安装包、核对 SHA-256 并启动系统安装程序。
 pub fn download_and_launch(u: &Update, mut on_stage: impl FnMut(InstallStage)) -> Result<String, String> {
+    let en = uulan_core::i18n::is_en();
     let name = asset(u);
     let url = u
         .asset_url(name)
         .filter(|s| s.starts_with("https://"))
-        .ok_or_else(|| format!("发布页里没有 {name} 的下载链接，请前往发布页手动下载"))?;
+        .ok_or_else(|| {
+            if en {
+                format!("No download link for {name} on the releases page; please download it manually")
+            } else {
+                format!("发布页里没有 {name} 的下载链接，请前往发布页手动下载")
+            }
+        })?;
     let (part, dest) = temp_installer_path(name)?;
     let _ = fs::remove_file(&part);
 
@@ -184,16 +218,26 @@ pub fn download_and_launch(u: &Update, mut on_stage: impl FnMut(InstallStage)) -
         .arg(&part)
         .arg(url)
         .output()
-        .map_err(|e| format!("运行 curl 下载失败：{e}"))?;
+        .map_err(|e| {
+            if en { format!("Failed to run curl: {e}") } else { format!("运行 curl 下载失败：{e}") }
+        })?;
     if !out.status.success() {
         let _ = fs::remove_file(&part);
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("下载安装包失败（{}）", err.trim()));
+        return Err(if en {
+            format!("Failed to download installer ({})", err.trim())
+        } else {
+            format!("下载安装包失败（{}）", err.trim())
+        });
     }
 
     let Some(sums_url) = u.checksums_url().filter(|s| s.starts_with("https://")) else {
         let _ = fs::remove_file(&part);
-        return Err("发布页缺少 SHA-256 校验文件，为安全起见已中止自动安装，请前往发布页手动下载".into());
+        return Err(uulan_core::i18n::tr(
+            "发布页缺少 SHA-256 校验文件，为安全起见已中止自动安装，请前往发布页手动下载",
+            "SHA-256 checksum file is missing on the releases page. Auto-install aborted for safety; please download manually.",
+        )
+        .into());
     };
     on_stage(InstallStage::Verifying);
     let sums_out = curl()
@@ -211,12 +255,16 @@ pub fn download_and_launch(u: &Update, mut on_stage: impl FnMut(InstallStage)) -
         .output()
         .map_err(|e| {
             let _ = fs::remove_file(&part);
-            format!("获取校验文件失败：{e}")
+            if en { format!("Failed to fetch checksum file: {e}") } else { format!("获取校验文件失败：{e}") }
         })?;
     if !sums_out.status.success() {
         let _ = fs::remove_file(&part);
         let err = String::from_utf8_lossy(&sums_out.stderr);
-        return Err(format!("下载校验文件失败（{}）", err.trim()));
+        return Err(if en {
+            format!("Failed to download checksum file ({})", err.trim())
+        } else {
+            format!("下载校验文件失败（{}）", err.trim())
+        });
     }
     let sums = String::from_utf8_lossy(&sums_out.stdout);
     if let Err(e) = verify_file(&part, &sums, name) {
@@ -227,7 +275,7 @@ pub fn download_and_launch(u: &Update, mut on_stage: impl FnMut(InstallStage)) -
     let _ = fs::remove_file(&dest);
     fs::rename(&part, &dest).map_err(|e| {
         let _ = fs::remove_file(&part);
-        format!("保存安装包失败：{e}")
+        if en { format!("Failed to save installer: {e}") } else { format!("保存安装包失败：{e}") }
     })?;
 
     on_stage(InstallStage::Launching);
@@ -236,14 +284,25 @@ pub fn download_and_launch(u: &Update, mut on_stage: impl FnMut(InstallStage)) -
 
 #[cfg(target_os = "macos")]
 fn launch_installer(path: &Path) -> Result<String, String> {
+    let en = uulan_core::i18n::is_en();
     let status = Command::new("/usr/bin/open")
         .arg(path)
         .status()
-        .map_err(|e| format!("无法打开安装器：{e}"))?;
+        .map_err(|e| {
+            if en { format!("Failed to open installer: {e}") } else { format!("无法打开安装器：{e}") }
+        })?;
     if !status.success() {
-        return Err("打开系统安装器失败，可点击「发布页」手动下载".into());
+        return Err(uulan_core::i18n::tr(
+            "打开系统安装器失败，可点击「发布页」手动下载",
+            "Failed to open the system installer. Click \"Release Page\" to download manually.",
+        )
+        .into());
     }
-    Ok("已打开系统安装器，按提示完成后会自动重启 uulan".into())
+    Ok(uulan_core::i18n::tr(
+        "已打开系统安装器，按提示完成后会自动重启 uulan",
+        "Opened the system installer. uulan will restart automatically when finished.",
+    )
+    .into())
 }
 
 #[cfg(windows)]
@@ -272,17 +331,33 @@ fn launch_installer(path: &Path) -> Result<String, String> {
         ShellExecuteW(0, verb.as_ptr(), file.as_ptr(), params.as_ptr(), std::ptr::null(), 0)
     };
     if rc > 32 {
-        Ok("正在后台静默安装更新，完成后会自动重启 uulan".into())
+        Ok(uulan_core::i18n::tr(
+            "正在后台静默安装更新，完成后会自动重启 uulan",
+            "Installing update silently in the background. uulan will restart automatically when done.",
+        )
+        .into())
     } else if rc == 5 {
-        Err("已取消管理员授权，未开始安装".into())
+        Err(uulan_core::i18n::tr(
+            "已取消管理员授权，未开始安装",
+            "Administrator prompt was cancelled; installation did not start.",
+        )
+        .into())
     } else {
-        Err(format!("启动安装程序失败（错误码 {rc}），可点击「发布页」手动下载"))
+        Err(if uulan_core::i18n::is_en() {
+            format!("Failed to launch installer (error code {rc}). Click \"Release Page\" to download manually.")
+        } else {
+            format!("启动安装程序失败（错误码 {rc}），可点击「发布页」手动下载")
+        })
     }
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 fn launch_installer(_path: &Path) -> Result<String, String> {
-    Err("当前系统不支持自动安装，请前往发布页手动下载".into())
+    Err(uulan_core::i18n::tr(
+        "当前系统不支持自动安装，请前往发布页手动下载",
+        "Auto-install is not supported on this OS. Please download from the releases page.",
+    )
+    .into())
 }
 
 #[cfg(test)]

@@ -238,7 +238,13 @@ impl Capture {
         unsafe {
             let t0 = Instant::now();
             let (adapter, output) = displays::open(&d.device)
-                .ok_or_else(|| super::reason::err(format!("对方电脑的显示器「{}」断开或关掉了，换一块显示器再连", d.name)))?;
+                .ok_or_else(|| {
+                    super::reason::err(if uulan_core::i18n::is_en() {
+                        format!("Remote display \"{}\" disconnected or turned off; switch to another display and reconnect", d.name)
+                    } else {
+                        format!("对方电脑的显示器「{}」断开或关掉了，换一块显示器再连", d.name)
+                    })
+                })?;
             let desc = adapter.GetDesc1()?;
             let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_string();
             let luid = ((desc.AdapterLuid.HighPart as i64) << 32) | desc.AdapterLuid.LowPart as i64;

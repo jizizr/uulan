@@ -283,21 +283,39 @@ fn receive(client: &Client, o: &HeadlessOptions, ctl: Option<&SessionCtl>, priva
             last_print = Instant::now();
             let s = client.stats.take();
             let ap = client.audio.packets.load(Relaxed);
-            let line = format!(
-                "{:5.1} fps  {:6.1} Mbit/s  采集→收齐 {:5.2} ms (max {:5.2})  rtt {:4.2} ms  重传 {} 丢帧 {} 关键帧请求 {}  音频包 {}/s 丢 {} 断 {} 存 {} ms",
-                s.frames as f64 / dt,
-                s.bytes as f64 * 8.0 / dt / 1e6,
-                s.net_avg_ms,
-                s.latency_max_ms,
-                s.rtt_ms,
-                s.nacks,
-                s.dropped,
-                s.keyframe_requests,
-                ap - audio_last,
-                client.audio.lost.load(Relaxed),
-                client.audio.dropouts.load(Relaxed),
-                client.audio.queued_ms(),
-            );
+            let line = if crate::i18n::is_en() {
+                format!(
+                    "{:5.1} fps  {:6.1} Mbit/s  capture→recv {:5.2} ms (max {:5.2})  rtt {:4.2} ms  retrans {} drop {} kf-req {}  audio {}/s lost {} gaps {} buf {} ms",
+                    s.frames as f64 / dt,
+                    s.bytes as f64 * 8.0 / dt / 1e6,
+                    s.net_avg_ms,
+                    s.latency_max_ms,
+                    s.rtt_ms,
+                    s.nacks,
+                    s.dropped,
+                    s.keyframe_requests,
+                    ap - audio_last,
+                    client.audio.lost.load(Relaxed),
+                    client.audio.dropouts.load(Relaxed),
+                    client.audio.queued_ms(),
+                )
+            } else {
+                format!(
+                    "{:5.1} fps  {:6.1} Mbit/s  采集→收齐 {:5.2} ms (max {:5.2})  rtt {:4.2} ms  重传 {} 丢帧 {} 关键帧请求 {}  音频包 {}/s 丢 {} 断 {} 存 {} ms",
+                    s.frames as f64 / dt,
+                    s.bytes as f64 * 8.0 / dt / 1e6,
+                    s.net_avg_ms,
+                    s.latency_max_ms,
+                    s.rtt_ms,
+                    s.nacks,
+                    s.dropped,
+                    s.keyframe_requests,
+                    ap - audio_last,
+                    client.audio.lost.load(Relaxed),
+                    client.audio.dropouts.load(Relaxed),
+                    client.audio.queued_ms(),
+                )
+            };
             audio_last = ap;
             match ctl {
                 Some(c) => {
@@ -373,20 +391,38 @@ pub fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
     end.host_os = Some(client.info.host_os);
     end.display_id = client.info.display_id;
     let i = &client.info;
-    *ctl.status.lock().unwrap() = format!(
-        "已连接 {}：{}×{} @{} {} {:.0} Mbit/s（此平台只接收不显示）",
-        i.host_name,
-        i.width,
-        i.height,
-        i.fps,
-        if i.hevc { "HEVC" } else { "H.264" },
-        i.bitrate_kbps as f64 / 1000.0
-    );
+    *ctl.status.lock().unwrap() = if crate::i18n::is_en() {
+        format!(
+            "Connected to {}: {}×{} @{} {} {:.0} Mbit/s (receive-only on this platform)",
+            i.host_name,
+            i.width,
+            i.height,
+            i.fps,
+            if i.hevc { "HEVC" } else { "H.264" },
+            i.bitrate_kbps as f64 / 1000.0
+        )
+    } else {
+        format!(
+            "已连接 {}：{}×{} @{} {} {:.0} Mbit/s（此平台只接收不显示）",
+            i.host_name,
+            i.width,
+            i.height,
+            i.fps,
+            if i.hevc { "HEVC" } else { "H.264" },
+            i.bitrate_kbps as f64 / 1000.0
+        )
+    };
     ctl.connected.store(true, Relaxed);
     *ctl.host_os.lock().unwrap() = Some(client.info.host_os);
     ctl.notify();
     match receive(&client, &HeadlessOptions { dump: None, seconds: None }, Some(&ctl), &mut Privacy::default()) {
-        Ok(Some(why)) => end.error = Some(format!("连接已断开：{why}")),
+        Ok(Some(why)) => {
+            end.error = Some(if crate::i18n::is_en() {
+                format!("Disconnected: {why}")
+            } else {
+                format!("连接已断开：{why}")
+            })
+        }
         Ok(None) => {}
         Err(e) => end.error = Some(format!("{e:#}")),
     }

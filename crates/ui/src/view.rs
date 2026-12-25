@@ -16,8 +16,8 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Icon, IndexPath, Sizable as _, Theme, TitleBar};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use uulan_core::config::{Appearance, CodecPref, Quality, Resolution, SavedHost, FPS_CHOICES};
-use uulan_core::discovery::Found;
+use uulan_core::config::{Appearance, CodecPref, Language, Quality, Resolution, SavedHost, FPS_CHOICES};
+use uulan_core::discovery::{via_label, Found};
 use uulan_core::keymap::{KeyMap, ModKey};
 use uulan_core::proto::{DisplayInfo, OS_MAC, OS_WINDOWS};
 
@@ -49,7 +49,7 @@ pub fn open_main_window(state: &Entity<AppState>, cx: &mut App) {
     }
     let bounds = Bounds::centered(None, size(px(WINDOW_SIZE.0), px(WINDOW_SIZE.1)), cx);
     let mut titlebar = TitleBar::title_bar_options();
-    titlebar.title = Some("uulan 远程桌面".into());
+    titlebar.title = Some(uulan_core::i18n::tr("uulan 远程桌面", "uulan Remote Desktop").into());
     let base = TitleBar::window_options();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -117,14 +117,19 @@ fn res_choices() -> Choices {
 
 fn codec_label(c: CodecPref, hevc: Option<bool>) -> String {
     match (c, hevc) {
-        (CodecPref::Hevc, Some(false)) => "HEVC (H.265)（这台电脑不能解码）".into(),
-        (CodecPref::Auto, _) => "自动（优先 HEVC）".into(),
+        (CodecPref::Hevc, Some(false)) => uulan_core::i18n::tr(
+            "HEVC (H.265)（这台电脑不能解码）",
+            "HEVC (H.265) (unsupported on this PC)",
+        )
+        .into(),
+        (CodecPref::Auto, _) => uulan_core::i18n::tr("自动（优先 HEVC）", "Auto (prefer HEVC)").into(),
         _ => c.label().into(),
     }
 }
 
 fn display_label(d: &DisplayInfo) -> String {
-    format!("{}  {}×{}{}", d.name, d.width, d.height, if d.main { "（主显示器）" } else { "" })
+    let main_suffix = if d.main { uulan_core::i18n::tr("（主显示器）", " (Main)") } else { "" };
+    format!("{}  {}×{}{main_suffix}", d.name, d.width, d.height)
 }
 
 fn os_name(os: Option<u8>) -> &'static str {
@@ -147,10 +152,10 @@ impl MainView {
         let codec_ix = CodecPref::ALL.iter().position(|c| *c == settings.codec).unwrap_or(0);
         let custom = settings.custom_mbps.to_string();
 
-        let addr = cx.new(|cx| InputState::new(window, cx).placeholder("被控端 IP，例如 192.168.1.20"));
-        let password = cx.new(|cx| InputState::new(window, cx).placeholder("被控端显示的密码").masked(true));
+        let addr = cx.new(|cx| InputState::new(window, cx).placeholder(uulan_core::i18n::tr("被控端 IP，例如 192.168.1.20", "Host IP, e.g. 192.168.1.20")));
+        let password = cx.new(|cx| InputState::new(window, cx).placeholder(uulan_core::i18n::tr("被控端显示的密码", "Password shown on host")).masked(true));
         let custom_mbps = cx.new(|cx| InputState::new(window, cx).default_value(custom));
-        let host_pw = cx.new(|cx| InputState::new(window, cx).placeholder("4 到 32 个字符"));
+        let host_pw = cx.new(|cx| InputState::new(window, cx).placeholder(uulan_core::i18n::tr("4 到 32 个字符", "4 to 32 characters")));
         let resolution = cx.new(|cx| SelectState::new(res_choices(), Some(IndexPath::new(res_ix)), window, cx));
         let codec_items: Choices = CodecPref::ALL.iter().map(|c| codec_label(*c, hevc).into()).collect();
         let codec = cx.new(|cx| SelectState::new(codec_items, Some(IndexPath::new(codec_ix)), window, cx));
@@ -458,6 +463,58 @@ impl MainView {
         theme::apply(a, cx);
     }
 
+    fn set_language(&mut self, lang: Language, window: &mut Window, cx: &mut Context<Self>) {
+        uulan_core::i18n::set_language(lang);
+        let platform_hook = self.state.read(cx).platform.set_language.clone();
+        if let Some(f) = platform_hook {
+            f(lang);
+        }
+        self.state.update(cx, |s, cx| {
+            s.cfg.ui.language = lang;
+            s.save();
+            cx.notify();
+        });
+        let (hevc, res, codec_pref) = {
+            let s = self.state.read(cx);
+            (s.hevc, s.cfg.settings.max_resolution, s.cfg.settings.codec)
+        };
+        let res_ix = Resolution::ALL.iter().position(|r| *r == res).map(IndexPath::new);
+        self.resolution.update(cx, |sel, cx| {
+            sel.set_items(res_choices(), window, cx);
+            sel.set_selected_index(res_ix, window, cx);
+        });
+        let codec_items: Choices = CodecPref::ALL.iter().map(|c| codec_label(*c, hevc).into()).collect();
+        let codec_ix = CodecPref::ALL.iter().position(|c| *c == codec_pref).map(IndexPath::new);
+        self.codec.update(cx, |sel, cx| {
+            sel.set_items(codec_items, window, cx);
+            sel.set_selected_index(codec_ix, window, cx);
+        });
+        let target = self.target(cx);
+        let displays: Vec<DisplayInfo> = {
+            let s = self.state.read(cx);
+            target.as_ref().and_then(|(a, p)| s.found_for(a, *p)).map(|f| f.displays.clone()).unwrap_or_default()
+        };
+        if !displays.is_empty() {
+            let items: Choices = displays.iter().map(|d| display_label(d).into()).collect();
+            let ix = self.display_ids.iter().position(|i| *i == self.seen_display_id).map(IndexPath::new);
+            self.display.update(cx, |sel, cx| {
+                sel.set_items(items, window, cx);
+                sel.set_selected_index(ix, window, cx);
+            });
+        }
+        self.addr.update(cx, |i, cx| {
+            i.set_placeholder(uulan_core::i18n::tr("被控端 IP，例如 192.168.1.20", "Host IP, e.g. 192.168.1.20"), window, cx);
+        });
+        self.password.update(cx, |i, cx| {
+            i.set_placeholder(uulan_core::i18n::tr("被控端显示的密码", "Password shown on host"), window, cx);
+        });
+        self.host_pw.update(cx, |i, cx| {
+            i.set_placeholder(uulan_core::i18n::tr("4 到 32 个字符", "4 to 32 characters"), window, cx);
+        });
+        window.set_window_title(uulan_core::i18n::tr("uulan 远程桌面", "uulan Remote Desktop"));
+        cx.notify();
+    }
+
     fn title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let s = self.state.read(cx);
@@ -491,7 +548,11 @@ impl MainView {
                             .icon(icon)
                             .ghost()
                             .xsmall()
-                            .tooltip(format!("外观：{}（点击换成{}）", a.label(), next.label()))
+                            .tooltip(if uulan_core::i18n::is_en() {
+                                format!("Theme: {} (click for {})", a.label(), next.label())
+                            } else {
+                                format!("外观：{}（点击换成{}）", a.label(), next.label())
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| this.set_appearance(next, cx))),
                     ),
                 ),
@@ -549,14 +610,17 @@ impl MainView {
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let s = self.state.read(cx);
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let host = if !s.host_supported() {
             None
         } else if let Some(p) = &s.host_peer {
-            Some((theme.success, format!("被控中 · {}", p.split(" · ").next().unwrap_or(p))))
+            let who = p.split(" · ").next().unwrap_or(p);
+            Some((theme.success, if en { format!("Controlled by · {who}") } else { format!("被控中 · {who}") }))
         } else if s.host_on {
-            Some((theme.success, "允许被控 · 等待连接".to_string()))
+            Some((theme.success, tr("允许被控 · 等待连接", "Ready · Waiting for connections").to_string()))
         } else {
-            Some((theme.muted_foreground.opacity(0.6), "未开启被控".to_string()))
+            Some((theme.muted_foreground.opacity(0.6), tr("未开启被控", "Remote control off").to_string()))
         };
         // Clickable: it leads to 本机, where the warning says what to do.
         let warning = s.host_warning().map(|w| {
@@ -578,11 +642,11 @@ impl MainView {
         let connecting = s.running.len() - connected.len();
         let session = match (connected.as_slice(), connecting) {
             ([], 0) => None,
-            ([r], 0) => Some((theme.success, format!("正在控制 {}", r.name))),
-            (c, 0) => Some((theme.success, format!("正在控制 {} 台设备", c.len()))),
-            ([], 1) => Some((theme.ring, format!("正在连接 {}…", s.running[0].name))),
-            ([], n) => Some((theme.ring, format!("正在连接 {n} 台设备…"))),
-            (c, n) => Some((theme.success, format!("正在控制 {} 台设备，{n} 台连接中", c.len()))),
+            ([r], 0) => Some((theme.success, if en { format!("Controlling {}", r.name) } else { format!("正在控制 {}", r.name) })),
+            (c, 0) => Some((theme.success, if en { format!("Controlling {} devices", c.len()) } else { format!("正在控制 {} 台设备", c.len()) })),
+            ([], 1) => Some((theme.ring, if en { format!("Connecting to {}…", s.running[0].name) } else { format!("正在连接 {}…", s.running[0].name) })),
+            ([], n) => Some((theme.ring, if en { format!("Connecting to {n} devices…") } else { format!("正在连接 {n} 台设备…") })),
+            (c, n) => Some((theme.success, if en { format!("Controlling {}, {n} connecting", c.len()) } else { format!("正在控制 {} 台设备，{n} 台连接中", c.len()) })),
         };
         h_flex()
             .h(px(26.))
@@ -624,6 +688,7 @@ impl MainView {
         );
 
         let mut list = list_group(&theme);
+        let tr = uulan_core::i18n::tr;
         if found.is_empty() {
             list = list.child(
                 div()
@@ -631,7 +696,10 @@ impl MainView {
                     .py_2()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("正在搜索局域网里的设备…  请确认对方已打开 uulan 并允许被控，两台电脑在同一局域网。也可以在下面直接输入 IP。"),
+                    .child(tr(
+                        "正在搜索局域网里的设备…  请确认对方已打开 uulan 并允许被控，两台电脑在同一局域网。也可以在下面直接输入 IP。",
+                        "Searching for devices on the LAN… Make sure uulan is open with \"Allow remote control\" enabled on the same network, or enter an IP below.",
+                    )),
             );
         }
         for (i, f) in found.iter().enumerate() {
@@ -647,9 +715,9 @@ impl MainView {
                 // Reached by its address though discovery doesn't answer (another network).
                 let session = session_at(&h.addr, h.port);
                 let sub = match session {
-                    Some(true) => format!("{}  ·  正在控制", target_string(&h.addr, h.port)),
-                    Some(false) => format!("{}  ·  正在连接…", target_string(&h.addr, h.port)),
-                    None => format!("{}  ·  离线或未响应", target_string(&h.addr, h.port)),
+                    Some(true) => format!("{}  ·  {}", target_string(&h.addr, h.port), tr("正在控制", "Controlling")),
+                    Some(false) => format!("{}  ·  {}", target_string(&h.addr, h.port), tr("正在连接…", "Connecting…")),
+                    None => format!("{}  ·  {}", target_string(&h.addr, h.port), tr("离线或未响应", "Offline or unreachable")),
                 };
                 let (a, p, saved) = (h.addr.clone(), h.port, h.clone());
                 let (a2, p2) = (h.addr.clone(), h.port);
@@ -667,7 +735,7 @@ impl MainView {
                                 .icon(IconName::Close)
                                 .ghost()
                                 .xsmall()
-                                .tooltip("从列表中删除")
+                                .tooltip(tr("从列表中删除", "Remove from list"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let (a, p) = (a2.clone(), p2);
                                     this.state.update(cx, |s, cx| {
@@ -682,12 +750,12 @@ impl MainView {
             g
         });
         let header = page_header(
-            "局域网设备",
-            "同一局域网里打开了 uulan、允许被控的电脑会出现在这里",
+            tr("局域网设备", "LAN Devices"),
+            tr("同一局域网里打开了 uulan、允许被控的电脑会出现在这里", "Computers on this LAN running uulan with remote control enabled appear here"),
             Some(
                 Button::new("refresh")
                     .icon(IconName::RefreshCw)
-                    .label(if scanning { "正在搜索" } else { "刷新" })
+                    .label(if scanning { tr("正在搜索", "Scanning") } else { tr("刷新", "Refresh") })
                     .ghost()
                     .small()
                     .loading(scanning)
@@ -699,31 +767,42 @@ impl MainView {
         v_flex()
             .gap_5()
             .child(v_flex().gap_3().child(header).child(list))
-            .when_some(recent_list, |d, g| d.child(v_flex().gap_2().child(section("最近连接", &theme)).child(g)))
-            .child(v_flex().gap_2().child(section("连接", &theme)).child(self.connect_form(cx)))
+            .when_some(recent_list, |d, g| d.child(v_flex().gap_2().child(section(tr("最近连接", "Recent"), &theme)).child(g)))
+            .child(v_flex().gap_2().child(section(tr("连接", "Connect"), &theme)).child(self.connect_form(cx)))
             .into_any_element()
     }
 
     fn device_row(&self, id: (&'static str, usize), f: &Found, selected: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let theme = cx.theme().clone();
         let addr = f.addr.to_string();
-        let shown = match (f.via, f.mac_via) {
+        let shown = match (via_label(f.via), via_label(f.mac_via)) {
             ("", "") => addr.clone(),
+            (l, "") if en => format!("{addr}  ·  Local {l}"),
             (l, "") => format!("{addr}  ·  本机{l}"),
+            ("", m) if en => format!("{addr}  ·  Remote {m}"),
             ("", m) => format!("{addr}  ·  对方{m}"),
+            (l, m) if en => format!("{addr}  ·  Local {l} → Remote {m}"),
             (l, m) => format!("{addr}  ·  本机{l} → 对方{m}"),
         };
         let main = f.displays.iter().find(|d| d.main).or(f.displays.first());
         let sub = match main {
-            Some(d) if f.displays.len() > 1 => format!("{shown}  ·  {}×{}  ·  {} 个显示器", d.width, d.height, f.displays.len()),
+            Some(d) if f.displays.len() > 1 => {
+                if en {
+                    format!("{shown}  ·  {}×{}  ·  {} displays", d.width, d.height, f.displays.len())
+                } else {
+                    format!("{shown}  ·  {}×{}  ·  {} 个显示器", d.width, d.height, f.displays.len())
+                }
+            }
             Some(d) => format!("{shown}  ·  {}×{}", d.width, d.height),
             None => shown,
         };
         let port = f.port;
         let session = self.state.read(cx).session_for(&addr, port).map(|r| r.connected());
         let sub = match session {
-            Some(true) => format!("{sub}  ·  正在控制"),
-            Some(false) => format!("{sub}  ·  正在连接…"),
+            Some(true) => format!("{sub}  ·  {}", tr("正在控制", "Controlling")),
+            Some(false) => format!("{sub}  ·  {}", tr("正在连接…", "Connecting…")),
             None => sub,
         };
         let saved = self.state.read(cx).saved_for(f).cloned();
@@ -738,7 +817,7 @@ impl MainView {
     fn disconnect_button(&self, id: (&'static str, usize), addr: &str, port: u16, connected: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let addr = addr.to_string();
         Button::new(id)
-            .label(if connected { "断开" } else { "取消" })
+            .label(if connected { uulan_core::i18n::tr("断开", "Disconnect") } else { uulan_core::i18n::tr("取消", "Cancel") })
             .ghost()
             .xsmall()
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -769,21 +848,38 @@ impl MainView {
         let hevc = settings.use_hevc(size, hevc_ok.unwrap_or(true));
         let chroma_444 = settings.chroma_444_with(hevc);
         let kbps = settings.bitrate_kbps(size);
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let mut hints: Vec<&'static str> = Vec::new();
         if size.0 as u64 * size.1 as u64 > 2560 * 1600 && !hevc {
-            hints.push("提示：4K 建议用 HEVC。Mac 的 H.264 编码 4K 一帧约 23 ms，HEVC 约 10 ms。");
+            hints.push(tr(
+                "提示：4K 建议用 HEVC。Mac 的 H.264 编码 4K 一帧约 23 ms，HEVC 约 10 ms。",
+                "Tip: HEVC is recommended for 4K. On Mac, H.264 4K encoding takes ~23 ms/frame vs ~10 ms for HEVC.",
+            ));
         }
         if hevc && hevc_ok == Some(false) {
-            hints.push("这台电脑不能解码 HEVC（显卡不支持 HEVC 硬件解码）：请改用 H.264。");
+            hints.push(tr(
+                "这台电脑不能解码 HEVC（显卡不支持 HEVC 硬件解码）：请改用 H.264。",
+                "This PC cannot decode HEVC (no hardware decoder): please switch to H.264.",
+            ));
         }
         // (Region updates bring 4:4:4 in either codec.)
         if settings.chroma_444 && !chroma_444 && settings.codec == CodecPref::H264 {
-            hints.push("提示：4:4:4 清晰文字仅支持 H.265 (HEVC)，当前选择了 H.264，连接时会自动回退 4:2:0。");
+            hints.push(tr(
+                "提示：4:4:4 清晰文字仅支持 H.265 (HEVC)，当前选择了 H.264，连接时会自动回退 4:2:0。",
+                "Tip: 4:4:4 Clear Text requires H.265 (HEVC). With H.264 selected, it will fall back to 4:2:0.",
+            ));
         } else if settings.chroma_444 && !chroma_444 {
-            hints.push("这台电脑不支持 HEVC 硬件解码，4:4:4 清晰文字无法生效，连接时会自动回退 4:2:0。");
+            hints.push(tr(
+                "这台电脑不支持 HEVC 硬件解码，4:4:4 清晰文字无法生效，连接时会自动回退 4:2:0。",
+                "This PC lacks HEVC hardware decode, so 4:4:4 Clear Text will fall back to 4:2:0.",
+            ));
         }
         if kbps > 150_000 {
-            hints.push("码率很高：需要千兆有线网络。Wi-Fi 下建议「超清」或更低。");
+            hints.push(tr(
+                "码率很高：需要千兆有线网络。Wi-Fi 下建议「超清」或更低。",
+                "Very high bitrate: requires gigabit Ethernet. Ultra or lower is recommended on Wi-Fi.",
+            ));
         }
 
         let fps_ix = FPS_CHOICES.iter().position(|f| *f == settings.fps);
@@ -824,13 +920,17 @@ impl MainView {
         );
 
         // The segments are too narrow for it: what the chosen one takes.
-        let quality_hint = format!("{}：只影响压缩程度，不改变画面大小", settings.quality_label(settings.quality, native));
+        let quality_hint = if en {
+            format!("{}: adjusts compression (bitrate) only, not resolution", settings.quality_label(settings.quality, native))
+        } else {
+            format!("{}：只影响压缩程度，不改变画面大小", settings.quality_label(settings.quality, native))
+        };
 
         let action: AnyElement = match session {
             None => Button::new("connect")
                 .primary()
                 .w(px(112.))
-                .label("连接")
+                .label(tr("连接", "Connect"))
                 .on_click(cx.listener(|this, _, _, cx| this.connect(cx)))
                 .into_any_element(),
             Some(r) => {
@@ -838,34 +938,63 @@ impl MainView {
                 Button::new("disconnect")
                     .danger()
                     .w(px(112.))
-                    .label(if r.connected() { "断开" } else { "取消" })
+                    .label(if r.connected() { tr("断开", "Disconnect") } else { tr("取消", "Cancel") })
                     .on_click(cx.listener(move |this, _, _, cx| this.state.update(cx, |s, _| s.stop_session(&addr, port))))
                     .into_any_element()
             }
         };
         let summary: AnyElement = match session {
-            Some(r) if r.connected() => {
-                status_item(theme.success, format!("正在控制 {}（这里的设置从下次连接起生效）", r.name)).into_any_element()
-            }
-            Some(r) => status_item(theme.ring, format!("正在连接 {}…", r.name)).into_any_element(),
+            Some(r) if r.connected() => status_item(
+                theme.success,
+                if en {
+                    format!("Controlling {} (changes here apply to the next connection)", r.name)
+                } else {
+                    format!("正在控制 {}（这里的设置从下次连接起生效）", r.name)
+                },
+            )
+            .into_any_element(),
+            Some(r) => status_item(
+                theme.ring,
+                if en { format!("Connecting to {}…", r.name) } else { format!("正在连接 {}…", r.name) },
+            )
+            .into_any_element(),
             None => div()
                 .text_sm()
                 .text_color(theme.muted_foreground)
                 .child(match native {
-                    Some(_) => format!(
-                        "预计 {}×{}{} @ {} fps  ·  {}  ·  约 {:.0} Mbit/s",
-                        size.0,
-                        size.1,
-                        if limited { "（「设置」里限制了传输分辨率）" } else { "" },
-                        settings.fps,
-                        match (hevc, chroma_444) {
+                    Some(_) => {
+                        let codec_s = match (hevc, chroma_444) {
                             (true, true) => "HEVC 4:4:4",
                             (true, false) => "HEVC",
                             (false, _) => "H.264",
-                        },
-                        kbps as f64 / 1000.0
-                    ),
-                    None if settings.max_resolution == Resolution::Native => format!("按对方屏幕的原尺寸 @ {} fps", settings.fps),
+                        };
+                        if en {
+                            format!(
+                                "Est. {}×{}{} @ {} fps  ·  {codec_s}  ·  ~{:.0} Mbit/s",
+                                size.0,
+                                size.1,
+                                if limited { " (limited in Settings)" } else { "" },
+                                settings.fps,
+                                kbps as f64 / 1000.0
+                            )
+                        } else {
+                            format!(
+                                "预计 {}×{}{} @ {} fps  ·  {codec_s}  ·  约 {:.0} Mbit/s",
+                                size.0,
+                                size.1,
+                                if limited { "（「设置」里限制了传输分辨率）" } else { "" },
+                                settings.fps,
+                                kbps as f64 / 1000.0
+                            )
+                        }
+                    }
+                    None if settings.max_resolution == Resolution::Native => {
+                        if en {
+                            format!("Native host resolution @ {} fps", settings.fps)
+                        } else {
+                            format!("按对方屏幕的原尺寸 @ {} fps", settings.fps)
+                        }
+                    }
                     None => format!("{} @ {} fps", settings.max_resolution.label(), settings.fps),
                 })
                 .into_any_element(),
@@ -876,9 +1005,17 @@ impl MainView {
                 Some(st)
             } else if r.connected() {
                 Some(if cfg!(target_os = "macos") {
-                    "远程窗口已打开。⌃⌥⇧Q 断开，⌃⌥⇧O 打开控制中心。".to_string()
+                    tr(
+                        "远程窗口已打开。⌃⌥⇧Q 断开，⌃⌥⇧O 打开控制中心。",
+                        "Remote window open. Press ⌃⌥⇧Q to disconnect, ⌃⌥⇧O for Control Center.",
+                    )
+                    .to_string()
                 } else {
-                    "远程窗口已打开。Ctrl+Alt+Shift+Q 断开，Ctrl+Alt+Shift+O 打开控制中心。".to_string()
+                    tr(
+                        "远程窗口已打开。Ctrl+Alt+Shift+Q 断开，Ctrl+Alt+Shift+O 打开控制中心。",
+                        "Remote window open. Press Ctrl+Alt+Shift+Q to disconnect, Ctrl+Alt+Shift+O for Control Center.",
+                    )
+                    .to_string()
                 })
             } else {
                 None
@@ -893,15 +1030,15 @@ impl MainView {
                 v_flex()
                     .gap_3()
                     .p_4()
-                    .child(form_row("地址", Input::new(&self.addr).w(field_w), &theme))
+                    .child(form_row(tr("地址", "Address"), Input::new(&self.addr).w(field_w), &theme))
                     .child(form_row(
-                        "密码",
+                        tr("密码", "Password"),
                         h_flex()
                             .gap_4()
                             .child(Input::new(&self.password).mask_toggle().disabled(busy).w(px(210.)))
                             .child(
                                 Checkbox::new("remember")
-                                    .label("记住密码")
+                                    .label(tr("记住密码", "Remember"))
                                     .checked(remember)
                                     .disabled(busy)
                                     .on_click(cx.listener(|this, c: &bool, _, cx| {
@@ -914,21 +1051,21 @@ impl MainView {
                             ),
                         &theme,
                     ))
-                    .when(show_display, |d| d.child(form_row("显示器", Select::new(&self.display).disabled(busy).w(field_w), &theme)))
-                    .child(form_row("帧率", fps_group, &theme))
-                    .child(form_row("画质", quality_group, &theme))
+                    .when(show_display, |d| d.child(form_row(tr("显示器", "Display"), Select::new(&self.display).disabled(busy).w(field_w), &theme)))
+                    .child(form_row(tr("帧率", "FPS"), fps_group, &theme))
+                    .child(form_row(tr("画质", "Quality"), quality_group, &theme))
                     .child(form_row("", div().flex_1().min_w(px(0.)).text_sm().text_color(theme.muted_foreground).child(quality_hint), &theme))
                     .when(settings.quality == Quality::Custom, |d| {
                         d.child(form_row(
-                            "码率",
+                            tr("码率", "Bitrate"),
                             h_flex()
                                 .gap_2()
                                 .child(Input::new(&self.custom_mbps).w(px(90.)))
-                                .child(div().text_sm().text_color(theme.muted_foreground).child("Mbit/s（2–400）")),
+                                .child(div().text_sm().text_color(theme.muted_foreground).child(tr("Mbit/s（2–400）", "Mbit/s (2–400)"))),
                             &theme,
                         ))
                     })
-                    .child(form_row("编码", Select::new(&self.codec).w(field_w), &theme))
+                    .child(form_row(tr("编码", "Codec"), Select::new(&self.codec).w(field_w), &theme))
                     .children(hints.into_iter().map(|h| div().text_sm().text_color(theme.warning).child(h))),
             )
             .child(
@@ -960,7 +1097,7 @@ impl MainView {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("用作隐私屏".into()),
+            prompt: Some(uulan_core::i18n::tr("用作隐私屏", "Use for Privacy Screen").into()),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
@@ -973,8 +1110,13 @@ impl MainView {
                         this.privacy_img_error = None;
                         let s = this.state.read(cx);
                         s.notify_privacy_image_changed();
-                        this.privacy_img_note =
-                            (!s.running.is_empty()).then(|| "图片已保存；正在进行的会话里会马上换上。".into());
+                        this.privacy_img_note = (!s.running.is_empty()).then(|| {
+                            uulan_core::i18n::tr(
+                                "图片已保存；正在进行的会话里会马上换上。",
+                                "Image saved; active sessions will update immediately.",
+                            )
+                            .into()
+                        });
                     }
                     Err(e) => {
                         this.privacy_img_error = Some(e);
@@ -994,8 +1136,13 @@ impl MainView {
                 self.privacy_img_error = None;
                 let s = self.state.read(cx);
                 s.notify_privacy_image_changed();
-                self.privacy_img_note =
-                    (!s.running.is_empty()).then(|| "已恢复默认黑屏；正在进行的会话里会马上换上。".into());
+                self.privacy_img_note = (!s.running.is_empty()).then(|| {
+                    uulan_core::i18n::tr(
+                        "已恢复默认黑屏；正在进行的会话里会马上换上。",
+                        "Reset to black screen; active sessions will update immediately.",
+                    )
+                    .into()
+                });
             }
             Err(e) => {
                 self.privacy_img_error = Some(e);
@@ -1008,6 +1155,7 @@ impl MainView {
 
     /// 隐私屏图片 on the 设置 page: what this viewer sends to the host when turning on the privacy screen.
     fn privacy_image_row(&mut self, first: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
         let pic = self.privacy_img.get_or_insert_with(privacy_preview).clone();
         let preview = div()
             .w(px(128.))
@@ -1022,7 +1170,7 @@ impl MainView {
             .justify_center()
             .map(|d| match pic.clone() {
                 Some(img) => d.child(img_el(img).size_full().object_fit(ObjectFit::Cover)),
-                None => d.child(div().text_size(px(11.)).text_color(white().opacity(0.6)).child("黑屏")),
+                None => d.child(div().text_size(px(11.)).text_color(white().opacity(0.6)).child(tr("黑屏", "Black"))),
             });
         let buttons = h_flex()
             .gap_1()
@@ -1030,7 +1178,7 @@ impl MainView {
                 Button::new("privacy-pick")
                     .outline()
                     .small()
-                    .label(if pic.is_some() { "更换图片…" } else { "选择图片…" })
+                    .label(if pic.is_some() { tr("更换图片…", "Change Image…") } else { tr("选择图片…", "Choose Image…") })
                     .on_click(cx.listener(|this, _, _, cx| this.pick_privacy_image(cx))),
             )
             .when(pic.is_some(), |d| {
@@ -1038,19 +1186,21 @@ impl MainView {
                     Button::new("privacy-clear")
                         .ghost()
                         .small()
-                        .label("恢复黑屏")
+                        .label(tr("恢复黑屏", "Reset to Black"))
                         .on_click(cx.listener(|this, _, _, cx| this.clear_privacy_image(cx))),
                 )
             });
         setting_row(
-            "隐私屏图片",
+            tr("隐私屏图片", "Privacy Screen Image"),
             Some(
                 match (&self.privacy_img_error, &self.privacy_img_note) {
                     (Some(e), _) => e.clone(),
                     (None, Some(n)) => n.clone(),
-                    (None, None) => {
-                        "开启隐私屏时在对方电脑屏幕上显示的画面；不设置就是黑屏。会话中也可以在「安全 › 隐私屏图片」里随时更换。".into()
-                    }
+                    (None, None) => tr(
+                        "开启隐私屏时在对方电脑屏幕上显示的画面；不设置就是黑屏。会话中也可以在「安全 › 隐私屏图片」里随时更换。",
+                        "Image shown on the remote screen when Privacy Screen is enabled (black if unset). Can also be changed in Security › Privacy Screen Image during a session.",
+                    )
+                    .into(),
                 }
                 .into(),
             ),
@@ -1066,7 +1216,7 @@ impl MainView {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("放在这里".into()),
+            prompt: Some(uulan_core::i18n::tr("放在这里", "Save Here").into()),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
@@ -1082,11 +1232,20 @@ impl MainView {
             let _ = this.update(cx, |this, cx| match (r, d.to_str()) {
                 (Ok(()), Some(path)) => this.set_save_dir(path.to_string(), cx),
                 (Ok(()), None) => {
-                    this.save_dir_error = Some("这个文件夹的名字里有不能识别的字符，请换一个".into());
+                    this.save_dir_error = Some(uulan_core::i18n::tr(
+                        "这个文件夹的名字里有不能识别的字符，请换一个",
+                        "This folder name contains invalid characters; please choose another.",
+                    )
+                    .into());
                     cx.notify();
                 }
                 (Err(e), _) => {
-                    this.save_dir_error = Some(format!("不能往 {} 里放文件：{e}", d.display()));
+                    let msg = if uulan_core::i18n::is_en() {
+                        format!("Cannot save files to {}: {e}", d.display())
+                    } else {
+                        format!("不能往 {} 里放文件：{e}", d.display())
+                    };
+                    this.save_dir_error = Some(msg);
                     cx.notify();
                 }
             });
@@ -1106,12 +1265,19 @@ impl MainView {
     }
 
     fn save_dir_row(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
         let dir = self.state.read(cx).cfg.save_dir.clone();
         let chosen = !dir.is_empty();
         let desc = match &self.save_dir_error {
             Some(e) => e.clone(),
-            None if chosen => format!("{dir}（这个文件夹用不了时，比如移动硬盘没插，改放「下载」）"),
-            None => "「下载」文件夹".into(),
+            None if chosen => {
+                if uulan_core::i18n::is_en() {
+                    format!("{dir} (falls back to Downloads if unavailable)")
+                } else {
+                    format!("{dir}（这个文件夹用不了时，比如移动硬盘没插，改放「下载」）")
+                }
+            }
+            None => tr("「下载」文件夹", "Downloads folder").into(),
         };
         let buttons = h_flex()
             .gap_1()
@@ -1119,7 +1285,7 @@ impl MainView {
                 Button::new("save-dir-pick")
                     .outline()
                     .small()
-                    .label("更改…")
+                    .label(tr("更改…", "Change…"))
                     .on_click(cx.listener(|this, _, _, cx| this.pick_save_dir(cx))),
             )
             .when(chosen, |d| {
@@ -1127,26 +1293,37 @@ impl MainView {
                     Button::new("save-dir-clear")
                         .ghost()
                         .small()
-                        .label("恢复默认")
+                        .label(tr("恢复默认", "Reset"))
                         .on_click(cx.listener(|this, _, _, cx| this.set_save_dir(String::new(), cx))),
                 )
             });
-        setting_row("保存位置", Some(desc.into()), buttons, true, theme).into_any_element()
+        setting_row(tr("保存位置", "Save Location"), Some(desc.into()), buttons, true, theme).into_any_element()
     }
 
     /// 隐私屏 on the 本机 page: the key that takes it away at this computer.
     fn privacy_block(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
         let theme = cx.theme().clone();
-        let hotkey = if cfg!(target_os = "macos") { "⌃⌥P（Control+Option+P）" } else { "Ctrl+Alt+P" };
+        let hotkey = if cfg!(target_os = "macos") {
+            tr("⌃⌥P（Control+Option+P）", "⌃⌥P (Control+Option+P)")
+        } else {
+            "Ctrl+Alt+P"
+        };
         v_flex()
             .gap_2()
-            .child(section_with_hint("隐私屏", "对方在控制时可以让这台电脑的屏幕变黑或显示图片", &theme))
+            .child(section_with_hint(
+                tr("隐私屏", "Privacy Screen"),
+                tr("对方在控制时可以让这台电脑的屏幕变黑或显示图片", "Allows the viewer to black out or cover this screen while controlling it"),
+                &theme,
+            ))
             .child(group(&theme).child(setting_row(
-                "在这台电脑上关掉",
+                tr("在这台电脑上关掉", "Dismiss on this computer"),
                 Some(
-                    format!(
-                        "隐私屏或熄屏开着时，在这台电脑的键盘上按 {hotkey} 就能关掉，屏幕马上恢复，对方会收到提示。"
-                    )
+                    if uulan_core::i18n::is_en() {
+                        format!("When Privacy Screen or Display Off is active, press {hotkey} on this keyboard to restore the screen immediately and notify the viewer.")
+                    } else {
+                        format!("隐私屏或熄屏开着时，在这台电脑的键盘上按 {hotkey} 就能关掉，屏幕马上恢复，对方会收到提示。")
+                    }
                     .into(),
                 ),
                 div().font_family(theme.mono_font_family.clone()).text_sm().child(hotkey),
@@ -1157,16 +1334,18 @@ impl MainView {
     }
 
     fn host_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let s = self.state.read(cx);
         let theme = cx.theme().clone();
         if !s.host_supported() {
             return v_flex()
                 .gap_3()
-                .child(page_header("本机", "让其他设备控制这台电脑", None, &theme))
+                .child(page_header(tr("本机", "Host"), tr("让其他设备控制这台电脑", "Let other devices control this computer"), None, &theme))
                 .child(
                     div()
                         .text_color(theme.muted_foreground)
-                        .child("这个系统上的 uulan 还不能被控。"),
+                        .child(tr("这个系统上的 uulan 还不能被控。", "Hosting is not yet supported on this operating system.")),
                 )
                 .into_any_element();
         }
@@ -1183,22 +1362,22 @@ impl MainView {
         let status: AnyElement = match (&peer, on) {
             (Some(p), _) => h_flex()
                 .gap_3()
-                .child(status_item(theme.success, format!("正在被控制：{p}")))
+                .child(status_item(theme.success, if en { format!("Controlled by: {p}") } else { format!("正在被控制：{p}") }))
                 .child(
                     Button::new("host-disconnect")
                         .danger()
                         .xsmall()
-                        .label("断开")
+                        .label(tr("断开", "Disconnect"))
                         .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, _| s.host_disconnect()))),
                 )
                 .into_any_element(),
-            (None, true) => status_item(theme.success, "正在等待连接".into()).into_any_element(),
+            (None, true) => status_item(theme.success, tr("正在等待连接", "Waiting for connections").into()).into_any_element(),
             (None, false) => {
-                status_item(theme.muted_foreground.opacity(0.6), "未开启：其他设备无法控制这台电脑".into()).into_any_element()
+                status_item(theme.muted_foreground.opacity(0.6), tr("未开启：其他设备无法控制这台电脑", "Off: other devices cannot control this computer").into()).into_any_element()
             }
         };
         let addr_rows = if addrs.is_empty() {
-            vec![div().child("（没有可用的网络）").into_any_element()]
+            vec![div().child(tr("（没有可用的网络）", "(no network available)")).into_any_element()]
         } else {
             addrs
                 .into_iter()
@@ -1222,10 +1401,10 @@ impl MainView {
                         Button::new("pw-save")
                             .primary()
                             .small()
-                            .label("保存")
+                            .label(tr("保存", "Save"))
                             .on_click(cx.listener(|this, _, _, cx| this.save_host_password(cx))),
                     )
-                    .child(Button::new("pw-cancel").ghost().small().label("取消").on_click(cx.listener(|this, _, _, cx| {
+                    .child(Button::new("pw-cancel").ghost().small().label(tr("取消", "Cancel")).on_click(cx.listener(|this, _, _, cx| {
                         this.editing_host_pw = false;
                         this.host_pw_error = None;
                         cx.notify();
@@ -1236,7 +1415,10 @@ impl MainView {
                 None => div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("对方连接时输入这个密码。保存后，正在进行的连接不受影响。"),
+                    .child(tr(
+                        "对方连接时输入这个密码。保存后，正在进行的连接不受影响。",
+                        "Other devices enter this password to connect. Active sessions are not affected.",
+                    )),
             });
         let pw_row = h_flex()
             .gap_1()
@@ -1246,7 +1428,7 @@ impl MainView {
                     .icon(if self.show_host_password { IconName::EyeOff } else { IconName::Eye })
                     .ghost()
                     .small()
-                    .tooltip(if self.show_host_password { "隐藏" } else { "显示" })
+                    .tooltip(if self.show_host_password { tr("隐藏", "Hide") } else { tr("显示", "Show") })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.show_host_password = !this.show_host_password;
                         cx.notify();
@@ -1257,7 +1439,7 @@ impl MainView {
                     .icon(IconName::Copy)
                     .ghost()
                     .small()
-                    .tooltip("复制地址和密码")
+                    .tooltip(tr("复制地址和密码", "Copy address and password"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let text = this.state.read(cx).host_info_text();
                         cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -1266,7 +1448,7 @@ impl MainView {
             .child(
                 Button::new("pw-new")
                     .icon(IconName::RefreshCw)
-                    .label("更换密码")
+                    .label(tr("更换密码", "New Password"))
                     .ghost()
                     .small()
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1276,7 +1458,7 @@ impl MainView {
             )
             .child(
                 Button::new("pw-custom")
-                    .label("自定义")
+                    .label(tr("自定义", "Custom"))
                     .ghost()
                     .small()
                     .on_click(cx.listener(|this, _, window, cx| this.edit_host_password(window, cx))),
@@ -1299,11 +1481,17 @@ impl MainView {
                         .px_4()
                         .py_3()
                         .gap_1()
-                        .child(status_item(theme.warning, "还差系统权限：其他设备现在还控制不了这台电脑".into()))
+                        .child(status_item(
+                            theme.warning,
+                            tr("还差系统权限：其他设备现在还控制不了这台电脑", "Permissions required: other devices cannot control this computer yet").into(),
+                        ))
                         .child(div().text_sm().text_color(theme.muted_foreground).child(if cfg!(target_os = "macos") {
-                            "点「打开系统设置」，在列表里找到 uulan，把开关打开。打开「屏幕录制」后，要重新打开 uulan 才生效。"
+                            tr(
+                                "点「打开系统设置」，在列表里找到 uulan，把开关打开。打开「屏幕录制」后，要重新打开 uulan 才生效。",
+                                "Click \"Open System Settings\" and enable uulan. After granting Screen Recording, reopen uulan to apply.",
+                            )
                         } else {
-                            "点下面的按钮允许。"
+                            tr("点下面的按钮允许。", "Click the button below to allow.")
                         })),
                 );
             }
@@ -1336,29 +1524,31 @@ impl MainView {
                         .justify_between()
                         .border_t_1()
                         .border_color(theme.border)
-                        .child(div().text_sm().text_color(theme.muted_foreground).child("都打开以后："))
+                        .child(div().text_sm().text_color(theme.muted_foreground).child(tr("都打开以后：", "Once enabled:")))
                         .child(
                             Button::new("perm-relaunch")
                                 .primary()
                                 .small()
-                                .label("重新打开 uulan")
+                                .label(tr("重新打开 uulan", "Reopen uulan"))
                                 .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.relaunch(cx)))),
                         ),
                 );
             }
             v_flex()
                 .gap_2()
-                .child(section("系统权限", &theme))
+                .child(section(tr("系统权限", "Permissions"), &theme))
                 .child(g)
                 .when(cfg!(target_os = "macos"), |c| {
-                    c.child(div().text_sm().text_color(theme.muted_foreground).child(
+                    c.child(div().text_sm().text_color(theme.muted_foreground).child(tr(
                         "权限给的是启动 uulan 的程序：从终端启动时是「终端」。改了屏幕录制权限要重新打开 uulan 才生效。",
-                    ))
+                        "Permissions apply to the launching app (e.g., Terminal if launched from CLI). Reopen uulan after changing Screen Recording.",
+                    )))
                 })
                 .when(cfg!(windows), |c| {
-                    c.child(div().text_sm().text_color(theme.muted_foreground).child(
+                    c.child(div().text_sm().text_color(theme.muted_foreground).child(tr(
                         "系统服务以 SYSTEM 身份在这台电脑上运行被控端，安装时 Windows 会请求管理员授权；装好后 uulan 会自动重启一次。",
-                    ))
+                        "The system service runs the host as SYSTEM. Windows will ask for administrator permission during setup, and uulan will restart once installed.",
+                    )))
                 })
                 .into_any_element()
         });
@@ -1368,13 +1558,16 @@ impl MainView {
         let web = self.web_block(cx);
         v_flex()
             .gap_5()
-            .child(page_header("本机", "让其他设备控制这台电脑", None, &theme))
+            .child(page_header(tr("本机", "Host"), tr("让其他设备控制这台电脑", "Let other devices control this computer"), None, &theme))
             .children(perm_top)
             .child(
                 group(&theme)
                     .child(setting_row(
-                        "允许其他设备控制这台电脑",
-                        Some("对方在 uulan 的设备列表里会看到这台电脑，输入下面的密码即可连接。".into()),
+                        tr("允许其他设备控制这台电脑", "Allow remote control"),
+                        Some(tr(
+                            "对方在 uulan 的设备列表里会看到这台电脑，输入下面的密码即可连接。",
+                            "Other devices on the LAN will see this computer in uulan and can connect with the password below.",
+                        ).into()),
                         Switch::new("host-enabled").checked(on).on_click(cx.listener(|this, c: &bool, _, cx| {
                             let c = *c;
                             this.state.update(cx, |s, cx| s.set_host_enabled(c, cx));
@@ -1395,32 +1588,43 @@ impl MainView {
                     ),
             )
             .child(
-                v_flex().gap_2().child(section("连接信息", &theme)).child(
+                v_flex().gap_2().child(section(tr("连接信息", "Connection Info"), &theme)).child(
                     group(&theme)
-                        .child(info_row("设备名", div().child(name), true, &theme))
-                        .child(info_row("地址", v_flex().gap_1().children(addr_rows), false, &theme))
+                        .child(info_row(tr("设备名", "Device"), div().child(name), true, &theme))
+                        .child(info_row(tr("地址", "Address"), v_flex().gap_1().children(addr_rows), false, &theme))
                         .child(info_row(
-                            "端口",
-                            div().text_sm().child(format!("TCP {port} / UDP {}（发现 {}）", port + 1, port + 2)),
+                            tr("端口", "Ports"),
+                            div().text_sm().child(if en {
+                                format!("TCP {port} / UDP {} (discovery {})", port + 1, port + 2)
+                            } else {
+                                format!("TCP {port} / UDP {}（发现 {}）", port + 1, port + 2)
+                            }),
                             false,
                             &theme,
                         ))
-                        .child(info_row("密码", pw_row, false, &theme)),
+                        .child(info_row(tr("密码", "Password"), pw_row, false, &theme)),
                 ),
             )
             .children(web)
             .child(privacy)
             .children(perm_bottom)
             .child(div().text_sm().text_color(theme.muted_foreground).child(if cfg!(windows) {
-                "第一次开启时 Windows 防火墙可能会询问是否允许 uulan 访问网络，请勾选「专用网络」并允许。"
+                tr(
+                    "第一次开启时 Windows 防火墙可能会询问是否允许 uulan 访问网络，请勾选「专用网络」并允许。",
+                    "When first enabled, Windows Firewall may ask for network access. Allow uulan on Private networks.",
+                )
             } else {
-                "对方连不上时，检查 系统设置 › 网络 › 防火墙 是否阻止了传入连接。"
+                tr(
+                    "对方连不上时，检查 系统设置 › 网络 › 防火墙 是否阻止了传入连接。",
+                    "If other devices cannot connect, check System Settings › Network › Firewall for blocked incoming connections.",
+                )
             }))
             .into_any_element()
     }
 
     /// 网页控制: the switch, and where to go with a browser while it is on.
     fn web_block(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tr = uulan_core::i18n::tr;
         let theme = cx.theme().clone();
         let s = self.state.read(cx);
         if !s.platform.host.as_ref().is_some_and(|h| h.has_web()) {
@@ -1428,8 +1632,11 @@ impl MainView {
         }
         let (wanted, port, error, host_on) = (s.cfg.host.web, s.host_web, s.host_web_error.clone(), s.host_on);
         let mut g = group(&theme).child(setting_row(
-            "允许用浏览器控制这台电脑",
-            Some("手机、平板或别的电脑不用装 uulan，在浏览器里打开网址、输入上面的密码就能控制。打开网页的设备还能经过这台电脑，连接同一局域网里其他开着 uulan 的电脑（同样要输入那台的密码）。".into()),
+            tr("允许用浏览器控制这台电脑", "Allow web control"),
+            Some(tr(
+                "手机、平板或别的电脑不用装 uulan，在浏览器里打开网址、输入上面的密码就能控制。打开网页的设备还能经过这台电脑，连接同一局域网里其他开着 uulan 的电脑（同样要输入那台的密码）。",
+                "Control this computer from any phone, tablet, or browser without installing uulan. Web viewers can also connect to other uulan hosts on the same LAN.",
+            ).into()),
             Switch::new("host-web").checked(wanted).on_click(cx.listener(|this, c: &bool, _, cx| {
                 let c = *c;
                 this.state.update(cx, |s, cx| s.set_host_web(c, cx));
@@ -1450,14 +1657,15 @@ impl MainView {
                             .icon(IconName::Copy)
                             .ghost()
                             .xsmall()
-                            .tooltip("复制网址")
+                            .tooltip(tr("复制网址", "Copy URL"))
                             .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()))),
                     )
             });
-            g = g.child(info_row("网址", v_flex().gap_1().children(rows), false, &theme)).child(
-                div().px_4().py_3().border_t_1().border_color(theme.border).text_sm().text_color(theme.muted_foreground).child(
+            g = g.child(info_row(tr("网址", "URL"), v_flex().gap_1().children(rows), false, &theme)).child(
+                div().px_4().py_3().border_t_1().border_color(theme.border).text_sm().text_color(theme.muted_foreground).child(tr(
                     "第一次打开时，浏览器会说连接不安全：证书是这台电脑自己生成的，没有机构担保。点「高级」，再选继续访问即可；画面和操作都是加密传输的。",
-                ),
+                    "On first visit, your browser will warn about the self-signed certificate. Click Advanced and proceed—video and input are still encrypted.",
+                )),
             );
         } else if let Some(why) = error {
             g = g.child(div().px_4().py_3().border_t_1().border_color(theme.border).text_sm().text_color(theme.danger).child(why));
@@ -1470,10 +1678,10 @@ impl MainView {
                     .border_color(theme.border)
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("先打开上面的「允许其他设备控制这台电脑」。"),
+                    .child(tr("先打开上面的「允许其他设备控制这台电脑」。", "Turn on \"Allow remote control\" above first.")),
             );
         }
-        Some(v_flex().gap_2().child(section("网页控制", &theme)).child(g).into_any_element())
+        Some(v_flex().gap_2().child(section(tr("网页控制", "Web Control"), &theme)).child(g).into_any_element())
     }
 
     fn settings_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -1501,6 +1709,7 @@ impl MainView {
                 &theme,
             )
         };
+        let tr = uulan_core::i18n::tr;
         let appearance_ix = Appearance::ALL.iter().position(|a| *a == ui.appearance);
         let appearance = segmented(
             "appearance-choice",
@@ -1514,40 +1723,83 @@ impl MainView {
                 }
             }),
         );
+        let lang_ix = Language::ALL.iter().position(|l| *l == ui.language);
+        let language = segmented(
+            "language-choice",
+            Language::ALL.iter().map(|l| l.label().to_string()).collect(),
+            lang_ix,
+            false,
+            &theme,
+            cx.listener(|this, ix: &usize, window, cx| {
+                if let Some(l) = Language::ALL.get(*ix) {
+                    this.set_language(*l, window, cx);
+                }
+            }),
+        );
         let chroma_no_hevc = s.hevc == Some(false);
         let chroma_h264 = st.codec == CodecPref::H264;
         let chroma_regions_only = st.composes_regions() && (chroma_no_hevc || chroma_h264);
         let chroma_disabled = !chroma_regions_only && (chroma_no_hevc || chroma_h264);
         let chroma_tip = if chroma_regions_only {
-            "控制 Mac 时由局部更新传 4:4:4，不挑编码；控制 Windows 需要 H.265 (HEVC)，否则自动回退 4:2:0"
+            tr(
+                "控制 Mac 时由局部更新传 4:4:4，不挑编码；控制 Windows 需要 H.265 (HEVC)，否则自动回退 4:2:0",
+                "Uses 4:4:4 via Region updates on Mac hosts (any codec); Windows hosts require H.265 (HEVC), otherwise falls back to 4:2:0",
+            )
         } else if chroma_no_hevc {
-            "这台电脑不支持 HEVC 硬件解码，无法开启 4:4:4"
+            tr(
+                "这台电脑不支持 HEVC 硬件解码，无法开启 4:4:4",
+                "This PC does not support HEVC hardware decode, so 4:4:4 cannot be enabled",
+            )
         } else if chroma_h264 {
-            "当前在「设备」页选择了 H.264，仅 H.265 (HEVC) 支持 4:4:4"
+            tr(
+                "当前在「设备」页选择了 H.264，仅 H.265 (HEVC) 支持 4:4:4",
+                "H.264 is selected on Devices; only H.265 (HEVC) supports 4:4:4",
+            )
         } else {
-            "开启后局域网小字与代码边缘更锐利，需双方硬件支持；不支持时自动回退 4:2:0"
+            tr(
+                "开启后局域网小字与代码边缘更锐利，需双方硬件支持；不支持时自动回退 4:2:0",
+                "Sharper text and code edges over LAN. Requires hardware support on both sides; falls back to 4:2:0 otherwise",
+            )
         };
         let key_map = self.key_map_rows(st.keys(), &theme, cx);
         let fullscreen_tip = if cfg!(target_os = "macos") {
-            "连接后直接无边框全屏（⌃⌥⇧F 切换）"
+            tr("连接后直接无边框全屏（⌃⌥⇧F 切换）", "Open directly in borderless fullscreen (toggle with ⌃⌥⇧F)")
         } else {
-            "连接后直接无边框全屏（Ctrl+Alt+Shift+F 切换）"
+            tr("连接后直接无边框全屏（Ctrl+Alt+Shift+F 切换）", "Open directly in borderless fullscreen (toggle with Ctrl+Alt+Shift+F)")
         };
         let toolbar_tip = if cfg!(target_os = "macos") {
-            "屏幕边上的小按钮，点一下打开控制中心；不用时只露出一小片边，可以拖到任意一边（⌃⌥⇧T）"
+            tr(
+                "屏幕边上的小按钮，点一下打开控制中心；不用时只露出一小片边，可以拖到任意一边（⌃⌥⇧T）",
+                "Small edge button to open Control Center; tucks away when idle and can be dragged to any edge (⌃⌥⇧T)",
+            )
         } else {
-            "屏幕边上的小按钮，点一下打开控制中心；不用时只露出一小片边，可以拖到任意一边（Ctrl+Alt+Shift+T）"
+            tr(
+                "屏幕边上的小按钮，点一下打开控制中心；不用时只露出一小片边，可以拖到任意一边（Ctrl+Alt+Shift+T）",
+                "Small edge button to open Control Center; tucks away when idle and can be dragged to any edge (Ctrl+Alt+Shift+T)",
+            )
         };
         let privacy_img = self.privacy_image_row(false, &theme, cx);
         let save_dir = self.save_dir_row(&theme, cx);
         let autostart = autostart_on.map(|on| {
             let tip = match &autostart_error {
                 Some(e) => e.clone(),
-                None if cfg!(target_os = "macos") => "登录 Mac 后在菜单栏里启动 uulan，不打开主窗口".to_string(),
-                None => "登录 Windows 后在托盘里启动 uulan，不打开主窗口；改动时 Windows 可能请求管理员授权".to_string(),
+                None if cfg!(target_os = "macos") => tr(
+                    "登录 Mac 后在菜单栏里启动 uulan，不打开主窗口",
+                    "Start uulan in the menu bar on login without opening the main window",
+                )
+                .to_string(),
+                None => tr(
+                    "登录 Windows 后在托盘里启动 uulan，不打开主窗口；改动时 Windows 可能请求管理员授权",
+                    "Start uulan in the system tray on sign-in without opening the main window (may prompt for administrator permission)",
+                )
+                .to_string(),
             };
             setting_row(
-                "开机启动",
+                if cfg!(target_os = "macos") {
+                    tr("开机启动", "Launch at login")
+                } else {
+                    tr("开机启动", "Launch at startup")
+                },
                 Some(tip.into()),
                 Switch::new("autostart").checked(on).small().disabled(autostart_busy).on_click(cx.listener(
                     |this, c: &bool, _, cx| {
@@ -1562,98 +1814,157 @@ impl MainView {
         v_flex()
             .gap_5()
             .child(page_header(
-                "设置",
-                if in_session { "保存在本机，从下次连接起生效：正在进行的会话在它的控制中心里改" } else { "保存在本机，下次启动沿用" },
+                tr("设置", "Settings"),
+                if in_session {
+                    tr(
+                        "保存在本机，从下次连接起生效：正在进行的会话在它的控制中心里改",
+                        "Saved locally for future connections; change active sessions from Control Center",
+                    )
+                } else {
+                    tr("保存在本机，下次启动沿用", "Saved locally and kept across restarts")
+                },
                 None,
                 &theme,
             ))
             .child(
-                v_flex().gap_2().child(section("外观", &theme)).child(group(&theme).child(setting_row(
-                    "主题",
-                    Some("浅色或深色；跟随系统时随系统设置自动切换".into()),
-                    appearance,
-                    true,
-                    &theme,
-                ))),
-            )
-            .child(
-                v_flex().gap_2().child(section_with_hint("远程会话", "下次连接生效；会话中在标题栏或控制中心里改，改完一样会保存", &theme)).child(
+                v_flex().gap_2().child(section(tr("外观", "Appearance"), &theme)).child(
                     group(&theme)
-                        .child(toggle("audio", "声音", "播放对方电脑的声音（48 kHz 立体声）", st.audio, |c, v| c.settings.audio = v, true, cx))
-                        .child(toggle("clipboard", "剪贴板同步", "两边复制的文本与文件自动同步", st.clipboard, |c, v| c.settings.clipboard = v, false, cx))
                         .child(setting_row(
-                            "4:4:4 清晰文字（办公/代码）",
-                            Some(chroma_tip.into()),
-                            Switch::new("chroma_444")
-                                .checked(st.chroma_444 && !chroma_no_hevc && !chroma_h264)
-                                .small()
-                                .disabled(chroma_disabled)
-                                .on_click(cx.listener(|this, c: &bool, _, cx| {
-                                    let c = *c;
-                                    this.state.update(cx, |s, cx| {
-                                        s.cfg.settings.chroma_444 = c;
-                                        s.save();
-                                        cx.notify();
-                                    });
-                                })),
-                            false,
+                            tr("主题", "Theme"),
+                            Some(tr("浅色或深色；跟随系统时随系统设置自动切换", "Light or dark theme; System follows OS appearance").into()),
+                            appearance,
+                            true,
                             &theme,
                         ))
-                        .child(toggle("fullscreen", "全屏启动", fullscreen_tip, st.fullscreen, |c, v| c.settings.fullscreen = v, false, cx))
-                        .when(cfg!(windows), |g| {
-                            g.child(toggle(
-                                "vsync",
-                                "垂直同步",
-                                "画面无撕裂，但多 0–1 帧延迟；默认关闭以获得最低延迟",
-                                st.vsync,
-                                |c, v| c.settings.vsync = v,
+                        .child(setting_row(
+                            tr("语言", "Language"),
+                            Some(tr("界面显示语言；跟随系统时随系统语言自动切换", "Display language; System follows your OS language").into()),
+                            language,
+                            false,
+                            &theme,
+                        )),
+                ),
+            )
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(section_with_hint(
+                        tr("远程会话", "Remote Session"),
+                        tr(
+                            "下次连接生效；会话中在标题栏或控制中心里改，改完一样会保存",
+                            "Applies to the next connection; in-session changes are also saved",
+                        ),
+                        &theme,
+                    ))
+                    .child(
+                        group(&theme)
+                            .child(toggle("audio", tr("声音", "Audio"), tr("播放对方电脑的声音（48 kHz 立体声）", "Play remote computer audio (48 kHz stereo)"), st.audio, |c, v| c.settings.audio = v, true, cx))
+                            .child(toggle("clipboard", tr("剪贴板同步", "Clipboard sync"), tr("两边复制的文本与文件自动同步", "Automatically sync copied text and files"), st.clipboard, |c, v| c.settings.clipboard = v, false, cx))
+                            .child(setting_row(
+                                tr("4:4:4 清晰文字（办公/代码）", "4:4:4 Clear Text (Office/Code)"),
+                                Some(chroma_tip.into()),
+                                Switch::new("chroma_444")
+                                    .checked(st.chroma_444 && !chroma_no_hevc && !chroma_h264)
+                                    .small()
+                                    .disabled(chroma_disabled)
+                                    .on_click(cx.listener(|this, c: &bool, _, cx| {
+                                        let c = *c;
+                                        this.state.update(cx, |s, cx| {
+                                            s.cfg.settings.chroma_444 = c;
+                                            s.save();
+                                            cx.notify();
+                                        });
+                                    })),
+                                false,
+                                &theme,
+                            ))
+                            .child(toggle("fullscreen", tr("全屏启动", "Start in fullscreen"), fullscreen_tip, st.fullscreen, |c, v| c.settings.fullscreen = v, false, cx))
+                            .when(cfg!(windows), |g| {
+                                g.child(toggle(
+                                    "vsync",
+                                    tr("垂直同步", "VSync"),
+                                    tr("画面无撕裂，但多 0–1 帧延迟；默认关闭以获得最低延迟", "Prevents tearing but adds 0–1 frame of latency; off by default"),
+                                    st.vsync,
+                                    |c, v| c.settings.vsync = v,
+                                    false,
+                                    cx,
+                                ))
+                            })
+                            .child(toggle(
+                                "cursor",
+                                tr("光标画进视频", "Render cursor in video"),
+                                tr(
+                                    "默认用本地光标，鼠标手感不受视频延迟影响；打开后显示对方画面里的光标",
+                                    "Uses a local hardware cursor by default for zero latency; enable to draw the remote cursor in video",
+                                ),
+                                st.cursor_in_video,
+                                |c, v| c.settings.cursor_in_video = v,
                                 false,
                                 cx,
                             ))
-                        })
-                        .child(toggle(
-                            "cursor",
-                            "光标画进视频",
-                            "默认用本地光标，鼠标手感不受视频延迟影响；打开后显示对方画面里的光标",
-                            st.cursor_in_video,
-                            |c, v| c.settings.cursor_in_video = v,
-                            false,
-                            cx,
-                        ))
-                        .child(setting_row(
-                            "传输分辨率上限",
-                            Some("默认按对方屏幕的原尺寸传，窗口比它小时按窗口大小。对方的显卡编码 4K 太慢、帧率上不去时可以限制".into()),
-                            Select::new(&self.resolution).w(px(210.)),
-                            false,
-                            &theme,
-                        ))
-                        .child(toggle(
-                            "stats",
-                            "显示统计",
-                            "帧率、码率、网络延迟等：窗口模式在标题栏，全屏时在右下角的半透明浮层",
-                            st.show_stats,
-                            |c, v| c.settings.show_stats = v,
-                            false,
-                            cx,
-                        ))
-                        .child(toggle("toolbar", "全屏时显示悬浮按钮", toolbar_tip, st.show_toolbar, |c, v| c.settings.show_toolbar = v, false, cx))
-                        .child(privacy_img),
-                ),
+                            .child(setting_row(
+                                tr("传输分辨率上限", "Max Resolution"),
+                                Some(
+                                    tr(
+                                        "默认按对方屏幕的原尺寸传，窗口比它小时按窗口大小。对方的显卡编码 4K 太慢、帧率上不去时可以限制",
+                                        "Uses the host's native resolution by default. Lower this if the host GPU struggles to encode 4K",
+                                    )
+                                    .into(),
+                                ),
+                                Select::new(&self.resolution).w(px(210.)),
+                                false,
+                                &theme,
+                            ))
+                            .child(toggle(
+                                "stats",
+                                tr("显示统计", "Show stats"),
+                                tr(
+                                    "帧率、码率、网络延迟等：窗口模式在标题栏，全屏时在右下角的半透明浮层",
+                                    "FPS, bitrate, and latency in the title bar (windowed) or bottom-right overlay (fullscreen)",
+                                ),
+                                st.show_stats,
+                                |c, v| c.settings.show_stats = v,
+                                false,
+                                cx,
+                            ))
+                            .child(toggle(
+                                "toolbar",
+                                tr("全屏时显示悬浮按钮", "Show floating button in fullscreen"),
+                                toolbar_tip,
+                                st.show_toolbar,
+                                |c, v| c.settings.show_toolbar = v,
+                                false,
+                                cx,
+                            ))
+                            .child(privacy_img),
+                    ),
             )
             .child(key_map)
             .child(
                 v_flex()
                     .gap_2()
-                    .child(section_with_hint("收到的文件", "对方发来的和从对方下载的，控制和被控时都放在这里", &theme))
+                    .child(section_with_hint(
+                        tr("收到的文件", "Received files"),
+                        tr("对方发来的和从对方下载的，控制和被控时都放在这里", "Where incoming and downloaded files are saved in both viewer and host roles"),
+                        &theme,
+                    ))
                     .child(group(&theme).child(save_dir)),
             )
             .child(
-                v_flex().gap_2().child(section("程序", &theme)).child(
+                v_flex().gap_2().child(section(tr("程序", "App"), &theme)).child(
                     group(&theme)
                         .child(toggle(
                             "tray",
-                            "关闭窗口时留在托盘",
-                            "关掉主窗口后仍可被控、可从托盘图标打开",
+                            if cfg!(target_os = "macos") {
+                                tr("关闭窗口时留在托盘", "Keep in menu bar when closed")
+                            } else {
+                                tr("关闭窗口时留在托盘", "Keep in tray when closed")
+                            },
+                            if cfg!(target_os = "macos") {
+                                tr("关掉主窗口后仍可被控、可从托盘图标打开", "Stay available for remote control in the menu bar after closing the window")
+                            } else {
+                                tr("关掉主窗口后仍可被控、可从托盘图标打开", "Stay available for remote control in the tray after closing the window")
+                            },
                             ui.close_to_tray,
                             |c, v| c.ui.close_to_tray = v,
                             true,
@@ -1661,8 +1972,8 @@ impl MainView {
                         ))
                         .child(toggle(
                             "hide",
-                            "会话开始后最小化主窗口",
-                            "断开后自动回来",
+                            tr("会话开始后最小化主窗口", "Minimize window during session"),
+                            tr("断开后自动回来", "Automatically restores when disconnected"),
                             ui.hide_during_session,
                             |c, v| c.ui.hide_during_session = v,
                             false,
@@ -1676,10 +1987,12 @@ impl MainView {
 
     /// 按键映射: what each modifier key here is on a computer of the other kind, one to one.
     fn key_map_rows(&self, keys: KeyMap, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let (here, there, hint) = if cfg!(target_os = "macos") {
-            (OS_MAC, OS_WINDOWS, "控制 Windows 时，这台 Mac 的修饰键对应对方的哪个键")
+            (OS_MAC, OS_WINDOWS, tr("控制 Windows 时，这台 Mac 的修饰键对应对方的哪个键", "Maps this Mac's modifier keys when controlling Windows"))
         } else {
-            (OS_WINDOWS, OS_MAC, "控制 Mac 时，这台电脑的修饰键对应对方的哪个键")
+            (OS_WINDOWS, OS_MAC, tr("控制 Mac 时，这台电脑的修饰键对应对方的哪个键", "Maps this PC's modifier keys when controlling macOS"))
         };
         let mut rows = group(theme);
         for (i, key) in ModKey::ALL.into_iter().enumerate() {
@@ -1695,25 +2008,29 @@ impl MainView {
                 }),
             );
             let tip = match (key, keys == KeyMap::default()) {
-                (ModKey::Ctrl, true) if cfg!(windows) => Some("Ctrl+C/V/Z 就是对方的 ⌘C/V/Z".into()),
-                (ModKey::Win, true) if cfg!(target_os = "macos") => Some("⌘C/V/Z 就是对方的 Ctrl+C/V/Z".into()),
+                (ModKey::Ctrl, true) if cfg!(windows) => Some(tr("Ctrl+C/V/Z 就是对方的 ⌘C/V/Z", "Ctrl+C/V/Z sends ⌘C/V/Z").into()),
+                (ModKey::Win, true) if cfg!(target_os = "macos") => Some(tr("⌘C/V/Z 就是对方的 Ctrl+C/V/Z", "⌘C/V/Z sends Ctrl+C/V/Z").into()),
                 _ => None,
             };
-            rows = rows.child(setting_row(format!("{} 键", key.name(here)), tip, choice, i == 0, theme));
+            let label = if en { format!("{} key", key.name(here)) } else { format!("{} 键", key.name(here)) };
+            rows = rows.child(setting_row(label, tip, choice, i == 0, theme));
         }
         let reset = Button::new("reset-keys")
-            .label("还原默认按键")
+            .label(tr("还原默认按键", "Reset Key Mapping"))
             .small()
             .disabled(keys == KeyMap::default())
             .on_click(cx.listener(|this, _, _, cx| this.set_key_map(cx, |keys| *keys = KeyMap::default())));
         rows = rows.child(setting_row(
-            "一一对应",
-            Some("改了一个键，原来占用它的键会自动换过来，不会有两个键变成同一个".into()),
+            tr("一一对应", "One-to-one mapping"),
+            Some(tr(
+                "改了一个键，原来占用它的键会自动换过来，不会有两个键变成同一个",
+                "Changing a key automatically swaps the displaced key so each modifier stays unique",
+            ).into()),
             reset,
             false,
             theme,
         ));
-        v_flex().gap_2().child(section_with_hint("按键映射", hint, theme)).child(rows)
+        v_flex().gap_2().child(section_with_hint(tr("按键映射", "Key mapping"), hint, theme)).child(rows)
     }
 
     fn set_key_map(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut KeyMap)) {
@@ -1727,17 +2044,19 @@ impl MainView {
     }
 
     fn about_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let theme = cx.theme().clone();
         let dir = uulan_core::config::data_dir().map(|d| d.display().to_string()).unwrap_or_default();
         let keys = [
-            ('F', "全屏 / 退出全屏"),
-            ('G', "游戏模式（锁定鼠标，发送相对位移）"),
-            ('O', "打开控制中心"),
-            ('D', "切换下一个屏幕"),
-            ('T', "显示 / 隐藏全屏悬浮按钮"),
-            ('S', "显示统计"),
-            ('M', "最小化"),
-            ('Q', "断开"),
+            ('F', tr("全屏 / 退出全屏", "Toggle fullscreen")),
+            ('G', tr("游戏模式（锁定鼠标，发送相对位移）", "Game Mode (lock cursor, relative mouse)")),
+            ('O', tr("打开控制中心", "Open Control Center")),
+            ('D', tr("切换下一个屏幕", "Next display")),
+            ('T', tr("显示 / 隐藏全屏悬浮按钮", "Show / hide fullscreen floating button")),
+            ('S', tr("显示统计", "Show stats")),
+            ('M', tr("最小化", "Minimize")),
+            ('Q', tr("断开", "Disconnect")),
         ];
         let mut shortcuts = group(&theme);
         for (i, (k, d)) in keys.iter().enumerate() {
@@ -1758,8 +2077,8 @@ impl MainView {
         v_flex()
             .gap_5()
             .child(page_header(
-                "关于",
-                "局域网低延迟远程桌面",
+                tr("关于", "About"),
+                tr("局域网低延迟远程桌面", "Low-latency LAN remote desktop"),
                 None,
                 &theme,
             ))
@@ -1774,14 +2093,18 @@ impl MainView {
                             div()
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
-                                .child(format!("协议 v{}  ·  {}", uulan_core::proto::VERSION, if cfg!(target_os = "macos") { "macOS" } else { "Windows" })),
+                                .child(if en {
+                                    format!("Protocol v{}  ·  {}", uulan_core::proto::VERSION, if cfg!(target_os = "macos") { "macOS" } else { "Windows" })
+                                } else {
+                                    format!("协议 v{}  ·  {}", uulan_core::proto::VERSION, if cfg!(target_os = "macos") { "macOS" } else { "Windows" })
+                                }),
                         ),
                 ),
             )
-            .child(v_flex().gap_2().child(section("更新", &theme)).child(group(&theme).child(self.update_row(cx))))
-            .child(v_flex().gap_2().child(section("远程窗口快捷键", &theme)).child(shortcuts))
+            .child(v_flex().gap_2().child(section(tr("更新", "Updates"), &theme)).child(group(&theme).child(self.update_row(cx))))
+            .child(v_flex().gap_2().child(section(tr("远程窗口快捷键", "Session Shortcuts"), &theme)).child(shortcuts))
             .child(
-                v_flex().gap_2().child(section("配置和日志", &theme)).child(
+                v_flex().gap_2().child(section(tr("配置和日志", "Config & Logs"), &theme)).child(
                     group(&theme)
                         .child(
                             h_flex()
@@ -1795,7 +2118,7 @@ impl MainView {
                                         .icon(IconName::Copy)
                                         .ghost()
                                         .xsmall()
-                                        .tooltip("复制路径")
+                                        .tooltip(tr("复制路径", "Copy path"))
                                         .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(dir.clone()))),
                                 ),
                         )
@@ -1807,17 +2130,25 @@ impl MainView {
 
     /// 关于 → 配置和日志: everything for a bug report in one zip, shown in Explorer / Finder.
     fn log_export_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let theme = cx.theme().clone();
         let export = self.state.read(cx).log_export.clone();
         let running = matches!(export, LogExport::Running);
         let hint = if cfg!(target_os = "macos") {
-            "把日志和这台 Mac 的系统信息打包成一个 zip，放进「下载」文件夹。遇到问题时把它发给开发者，里面没有密码。"
+            tr(
+                "把日志和这台 Mac 的系统信息打包成一个 zip，放进「下载」文件夹。遇到问题时把它发给开发者，里面没有密码。",
+                "Packages logs and system info into a zip in Downloads for bug reports (no passwords included).",
+            )
         } else {
-            "把日志和这台电脑的系统、显卡、编码器信息打包成一个 zip，放到桌面。遇到问题时把它发给开发者，里面没有密码。"
+            tr(
+                "把日志和这台电脑的系统、显卡、编码器信息打包成一个 zip，放到桌面。遇到问题时把它发给开发者，里面没有密码。",
+                "Packages logs, GPU, and encoder info into a zip on the Desktop for bug reports (no passwords included).",
+            )
         };
         let result = match export {
-            LogExport::Done(p) => Some((false, format!("已保存：{}", p.display()), Some(p))),
-            LogExport::Failed(e) => Some((true, format!("导出失败：{e}"), None)),
+            LogExport::Done(p) => Some((false, if en { format!("Saved: {}", p.display()) } else { format!("已保存：{}", p.display()) }, Some(p))),
+            LogExport::Failed(e) => Some((true, if en { format!("Export failed: {e}") } else { format!("导出失败：{e}") }, None)),
             LogExport::Idle | LogExport::Running => None,
         };
         v_flex()
@@ -1835,13 +2166,13 @@ impl MainView {
                             .flex_1()
                             .min_w(px(0.))
                             .gap_0p5()
-                            .child(div().child("导出日志"))
+                            .child(div().child(tr("导出日志", "Export logs")))
                             .child(div().text_sm().text_color(theme.muted_foreground).child(hint)),
                     )
                     .child(
                         Button::new("export-logs")
                             .icon(IconName::FileText)
-                            .label(if running { "正在导出" } else { "导出日志" })
+                            .label(if running { tr("正在导出", "Exporting") } else { tr("导出日志", "Export logs") })
                             .small()
                             .loading(running)
                             .disabled(running)
@@ -1869,7 +2200,11 @@ impl MainView {
                             d.child(
                                 Button::new("reveal-logs")
                                     .icon(IconName::FolderOpen)
-                                    .label(if cfg!(target_os = "macos") { "在访达中显示" } else { "在文件夹中显示" })
+                                    .label(if cfg!(target_os = "macos") {
+                                        tr("在访达中显示", "Show in Finder")
+                                    } else {
+                                        tr("在文件夹中显示", "Show in Explorer")
+                                    })
                                     .ghost()
                                     .xsmall()
                                     .on_click(move |_, _, cx| cx.reveal_path(&p)),
@@ -1881,21 +2216,24 @@ impl MainView {
 }
 
 fn install_button_label(stage: &crate::update::InstallStage, can_install: bool) -> &'static str {
+    let tr = uulan_core::i18n::tr;
     if !can_install {
-        return "前往下载";
+        return tr("前往下载", "Download");
     }
     match stage {
-        crate::update::InstallStage::Downloading => "正在下载…",
-        crate::update::InstallStage::Verifying => "正在校验…",
-        crate::update::InstallStage::Launching => "正在启动安装…",
-        crate::update::InstallStage::Launched(_) => "重新启动安装",
-        crate::update::InstallStage::Idle | crate::update::InstallStage::Error(_) => "立即更新",
+        crate::update::InstallStage::Downloading => tr("正在下载…", "Downloading…"),
+        crate::update::InstallStage::Verifying => tr("正在校验…", "Verifying…"),
+        crate::update::InstallStage::Launching => tr("正在启动安装…", "Launching…"),
+        crate::update::InstallStage::Launched(_) => tr("重新启动安装", "Restart Installer"),
+        crate::update::InstallStage::Idle | crate::update::InstallStage::Error(_) => tr("立即更新", "Update Now"),
     }
 }
 
 impl MainView {
     /// On top of every page while a newer version is offered (not skipped, not closed).
     fn update_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let (u, stage) = {
             let s = self.state.read(cx);
             (s.update_banner()?.clone(), s.update.install.clone())
@@ -1903,15 +2241,28 @@ impl MainView {
         let theme = cx.theme().clone();
         let can_install = crate::update::can_auto_install(&u);
         let busy = stage.is_busy();
-        let title = if u.nightly { format!("有新的测试版（{}）", u.version) } else { format!("uulan 有新版本 {}", u.version) };
-        let mut detail = format!("当前是 {}", app_version());
+        let title = if u.nightly {
+            if en { format!("New nightly build ({})", u.version) } else { format!("有新的测试版（{}）", u.version) }
+        } else if en {
+            format!("uulan {} is available", u.version)
+        } else {
+            format!("uulan 有新版本 {}", u.version)
+        };
+        let mut detail = if en { format!("Current: {}", app_version()) } else { format!("当前是 {}", app_version()) };
         if !u.date.is_empty() {
-            detail += &format!("，新版 {} 发布", u.date);
+            detail += &if en { format!(", released {}", u.date) } else { format!("，新版 {} 发布", u.date) };
         }
         if can_install {
-            detail += "。点击「立即更新」会自动下载校验并启动安装程序，设置和连接过的电脑都会保留。";
+            detail += tr(
+                "。点击「立即更新」会自动下载校验并启动安装程序，设置和连接过的电脑都会保留。",
+                ". Click \"Update Now\" to download, verify, and install automatically. Settings and saved devices are preserved.",
+            );
         } else {
-            detail += &format!("。到 GitHub 下载 {} 安装就行，设置和连接过的电脑都会保留。", crate::update::asset(&u));
+            detail += &if en {
+                format!(". Download {} from GitHub to update. Settings and saved devices are preserved.", crate::update::asset(&u))
+            } else {
+                format!("。到 GitHub 下载 {} 安装就行，设置和连接过的电脑都会保留。", crate::update::asset(&u))
+            };
         }
         let feedback = match &stage {
             crate::update::InstallStage::Launched(msg) => Some((msg.clone(), theme.success)),
@@ -1966,7 +2317,7 @@ impl MainView {
                                         .ghost()
                                         .small()
                                         .icon(IconName::ExternalLink)
-                                        .label("发布页")
+                                        .label(tr("发布页", "Release Page"))
                                         .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.open_update(cx)))),
                                 )
                             })
@@ -1974,7 +2325,7 @@ impl MainView {
                                 Button::new("update-skip")
                                     .ghost()
                                     .small()
-                                    .label("跳过这个版本")
+                                    .label(tr("跳过这个版本", "Skip This Version"))
                                     .disabled(busy)
                                     .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.skip_update(cx)))),
                             ),
@@ -1985,7 +2336,7 @@ impl MainView {
                     .icon(IconName::Close)
                     .ghost()
                     .xsmall()
-                    .tooltip("稍后再说")
+                    .tooltip(tr("稍后再说", "Remind me later"))
                     .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.dismiss_update(cx)))),
             );
         Some(banner.into_any_element())
@@ -1993,6 +2344,8 @@ impl MainView {
 
     /// 关于 → 更新: the latest check's answer, checking by hand, and the one-click update button.
     fn update_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let tr = uulan_core::i18n::tr;
+        let en = uulan_core::i18n::is_en();
         let theme = cx.theme().clone();
         let s = self.state.read(cx);
         let st = s.update.clone();
@@ -2000,16 +2353,22 @@ impl MainView {
         let can_install = st.found.as_ref().is_some_and(crate::update::can_auto_install);
         let busy = st.install.is_busy();
         let (status, color) = if st.checking {
-            ("正在检查…".to_string(), theme.muted_foreground)
+            (tr("正在检查…", "Checking…").to_string(), theme.muted_foreground)
         } else if let Some(u) = &st.found {
-            let date = if u.date.is_empty() { String::new() } else { format!("（{} 发布）", u.date) };
-            (format!("有新版本 {}{date}{}", u.label(), if skipped { "，已跳过" } else { "" }), theme.primary)
+            let msg = if en {
+                let date = if u.date.is_empty() { String::new() } else { format!(" (released {})", u.date) };
+                format!("Update available: {}{date}{}", u.label(), if skipped { " (skipped)" } else { "" })
+            } else {
+                let date = if u.date.is_empty() { String::new() } else { format!("（{} 发布）", u.date) };
+                format!("有新版本 {}{date}{}", u.label(), if skipped { "，已跳过" } else { "" })
+            };
+            (msg, theme.primary)
         } else if let Some(e) = &st.error {
-            (format!("检查失败：{e}"), theme.danger)
+            (if en { format!("Check failed: {e}") } else { format!("检查失败：{e}") }, theme.danger)
         } else if st.checked_at.is_some() {
-            ("已是最新版本".to_string(), theme.success)
+            (tr("已是最新版本", "Up to date").to_string(), theme.success)
         } else {
-            ("还没检查过".to_string(), theme.muted_foreground)
+            (tr("还没检查过", "Not checked yet").to_string(), theme.muted_foreground)
         };
         let check_err = (st.found.is_some()).then(|| st.error.clone()).flatten();
         let feedback = match &st.install {
@@ -2032,7 +2391,11 @@ impl MainView {
                         .gap_0p5()
                         .child(div().text_color(color).child(status))
                         .when_some(check_err, |d, e| {
-                            d.child(div().text_sm().text_color(theme.danger).child(format!("最近检查失败：{e}")))
+                            d.child(div().text_sm().text_color(theme.danger).child(if en {
+                                format!("Last check failed: {e}")
+                            } else {
+                                format!("最近检查失败：{e}")
+                            }))
                         })
                         .children(notes.into_iter().map(|n| div().text_sm().child(format!("· {n}"))))
                         .when_some(feedback, |d, (text, color)| {
@@ -2042,7 +2405,10 @@ impl MainView {
                             div()
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
-                                .child("启动后和之后每 6 小时在后台查一次 GitHub 上的发布，只读版本号，不发送本机的任何信息。"),
+                                .child(tr(
+                                    "启动后和之后每 6 小时在后台查一次 GitHub 上的发布，只读版本号，不发送本机的任何信息。",
+                                    "Checks GitHub releases at launch and every 6 hours. Only reads version numbers; no device data is sent.",
+                                )),
                         ),
                 )
                 .child(
@@ -2074,7 +2440,7 @@ impl MainView {
                                         .ghost()
                                         .small()
                                         .icon(IconName::ExternalLink)
-                                        .label("发布页")
+                                        .label(tr("发布页", "Release Page"))
                                         .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.open_update(cx)))),
                                 )
                             })
@@ -2082,7 +2448,7 @@ impl MainView {
                         .child(
                             Button::new("check-updates")
                                 .icon(IconName::RefreshCw)
-                                .label(if checking { "正在检查" } else { "检查更新" })
+                                .label(if checking { tr("正在检查", "Checking") } else { tr("检查更新", "Check for Updates") })
                                 .small()
                                 .when(found, |b| b.ghost())
                                 .loading(checking)
@@ -2149,11 +2515,12 @@ impl Render for MainView {
 // ---------------------------------------------------------------- small pieces
 
 fn page_name(p: Page) -> &'static str {
+    let tr = uulan_core::i18n::tr;
     match p {
-        Page::Devices => "设备",
-        Page::Host => "本机",
-        Page::Settings => "设置",
-        Page::About => "关于",
+        Page::Devices => tr("设备", "Devices"),
+        Page::Host => tr("本机", "Host"),
+        Page::Settings => tr("设置", "Settings"),
+        Page::About => tr("关于", "About"),
     }
 }
 

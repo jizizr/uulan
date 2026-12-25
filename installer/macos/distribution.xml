@@ -10,8 +10,8 @@
         function rightMac() {
             if ('@ARCHS@'.indexOf('x86_64') < 0 || system.sysctl('hw.optional.arm64') != 1) return true;
             my.result.type = 'Fatal';
-            my.result.title = '这是 Intel Mac 用的安装包';
-            my.result.message = '这台 Mac 是 Apple 芯片，请改下载 uulan-macos-arm64.pkg。';
+            my.result.title = system.localizedString('INTEL_TITLE');
+            my.result.message = system.localizedString('INTEL_MESSAGE');
             return false;
         }
     ]]></script>

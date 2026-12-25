@@ -226,8 +226,14 @@ const SMALL_ANSWER_US: u64 = 3_000_000;
 /// Hosts that needed small packets since this process started: asked for right away next time.
 static SMALL_PACKET_HOSTS: Mutex<Vec<IpAddr>> = Mutex::new(Vec::new());
 
-const SMALL_PACKETS_UNSUPPORTED: &str = "收得到对方的小数据包，但画面的大数据包全被网络丢掉了（常见于 VPN、隧道这类 MTU 偏小的线路）。\
-     需要改用小包传画面，对方的 uulan 版本较旧还不支持，请把对方更新到最新版";
+fn small_packets_unsupported() -> &'static str {
+    crate::i18n::tr(
+        "收得到对方的小数据包，但画面的大数据包全被网络丢掉了（常见于 VPN、隧道这类 MTU 偏小的线路）。\
+         需要改用小包传画面，对方的 uulan 版本较旧还不支持，请把对方更新到最新版",
+        "Small packets from the host arrive, but large video packets are being dropped (common on VPNs or tunnels with a low MTU). \
+         Switching to smaller packets requires a newer version of uulan on the host. Please update the host.",
+    )
+}
 
 #[derive(Default)]
 struct TelemetrySamples {
@@ -923,11 +929,26 @@ pub fn raise_thread_priority() {
 }
 
 /// A HelloAck too short to parse: not a uulan host of a compatible version.
-const SHORT_HELLO_ACK: &str = "被控端的回复不完整：它可能不是 uulan，或两边的 uulan 版本不一致，请都更新到最新版";
+pub(crate) fn short_hello_ack() -> &'static str {
+    crate::i18n::tr(
+        "被控端的回复不完整：它可能不是 uulan，或两边的 uulan 版本不一致，请都更新到最新版",
+        "Incomplete reply from the host: it may not be uulan, or the versions may not match. Please update both sides.",
+    )
+}
 /// No HelloAck in 15 s.
-const HELLO_ACK_TIMEOUT: &str = "等了 15 秒被控端还没有回应：对方电脑可能卡住了或网络很差，请稍后再试";
+fn hello_ack_timeout() -> &'static str {
+    crate::i18n::tr(
+        "等了 15 秒被控端还没有回应：对方电脑可能卡住了或网络很差，请稍后再试",
+        "No reply from the host after 15 seconds: the remote computer may be unresponsive or the network is poor. Please try again.",
+    )
+}
 /// Closed without a HelloAck: hosts before the refusal reasons, or not uulan at all.
-const HELLO_ACK_CLOSED: &str = "被控端没有回应就断开了连接：对方的 uulan 可能太旧，请两边都更新到最新版后再试";
+pub(crate) fn hello_ack_closed() -> &'static str {
+    crate::i18n::tr(
+        "被控端没有回应就断开了连接：对方的 uulan 可能太旧，请两边都更新到最新版后再试",
+        "The host closed the connection without replying: its uulan may be too old. Please update both sides and try again.",
+    )
+}
 
 /// The Hello message. After the password, optional and in this order (older hosts stop reading
 /// early): the window's video area (0×0 = none), then the screen it is shown on, then `stream_trailer`
@@ -997,7 +1018,7 @@ impl SessionInfo {
     /// refused, or it can't be read.
     fn from_ack(body: &[u8], addr: SocketAddr, p: &Params) -> Result<SessionInfo> {
         let mut r = Reader::new(body);
-        let status = r.u8().ok_or_else(|| anyhow!(SHORT_HELLO_ACK))?;
+        let status = r.u8().ok_or_else(|| anyhow!(short_hello_ack()))?;
         if status != 0 {
             bail!("{}", crate::session::hello_refused(status, r.rest()));
         }
@@ -1051,7 +1072,7 @@ impl SessionInfo {
             info.dual_atlas = info.regions && stream & CAP_DUAL_ATLAS != 0;
             Some(info)
         };
-        parse().ok_or_else(|| anyhow!(SHORT_HELLO_ACK))
+        parse().ok_or_else(|| anyhow!(short_hello_ack()))
     }
 
     /// As a viewer with a PC's keys sends them: only a Mac host's differ. (The Mac viewer maps them
@@ -1235,7 +1256,11 @@ fn before_hello_ack(ty: u8, body: &[u8], skipped: &mut usize, early: &mut Vec<Ev
         early.extend(parse_event(ty, body));
         return Ok(());
     }
-    bail!("被控端的回复无法识别（类型 {ty:#04x}）：它可能不是 uulan，或两边的 uulan 版本不一致，请都更新到最新版")
+    if crate::i18n::is_en() {
+        bail!("Unrecognized reply from the host (type {ty:#04x}): it may not be uulan, or the versions may not match. Please update both sides.")
+    } else {
+        bail!("被控端的回复无法识别（类型 {ty:#04x}）：它可能不是 uulan，或两边的 uulan 版本不一致，请都更新到最新版")
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1245,16 +1270,16 @@ fn read_hello_ack(tcp: &mut TcpStream) -> Result<(Vec<u8>, Vec<Event>)> {
     let mut skipped = 0usize;
     let res = loop {
         let Some(rem) = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) else {
-            break Err(anyhow!(HELLO_ACK_TIMEOUT));
+            break Err(anyhow!(hello_ack_timeout()));
         };
         tcp.set_read_timeout(Some(rem))?;
         let (ty, body) = match read_msg(tcp) {
             Ok(m) => m,
             Err(e) => {
                 break Err(match e.kind() {
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => anyhow!(HELLO_ACK_TIMEOUT),
-                    io::ErrorKind::UnexpectedEof => anyhow!(HELLO_ACK_CLOSED),
-                    io::ErrorKind::InvalidData => anyhow!(SHORT_HELLO_ACK),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => anyhow!(hello_ack_timeout()),
+                    io::ErrorKind::UnexpectedEof => anyhow!(hello_ack_closed()),
+                    io::ErrorKind::InvalidData => anyhow!(short_hello_ack()),
                     _ => anyhow!(crate::session::connection_broke(&e)),
                 })
             }
@@ -1593,7 +1618,7 @@ impl UdpRx {
         } else if !self.small_told && now.saturating_sub(self.small_asked_us.max(self.big_lost_us)) >= SMALL_ANSWER_US {
             self.small_told = true;
             crumb("the host doesn't know small packets");
-            let _ = self.notices.send(Event::Notice(SMALL_PACKETS_UNSUPPORTED.into()));
+            let _ = self.notices.send(Event::Notice(small_packets_unsupported().into()));
         }
     }
 
@@ -2275,7 +2300,7 @@ mod tests {
         let late = now_us() + SMALL_ANSWER_US;
         rx.check_packet_size(late);
         rx.check_packet_size(late);
-        assert!(matches!(events.try_recv(), Ok(Event::Notice(t)) if t.contains("更新")));
+        assert!(matches!(events.try_recv(), Ok(Event::Notice(t)) if t.contains("更新") || t.contains("update")));
         assert!(events.try_recv().is_err());
     }
 
@@ -2421,7 +2446,8 @@ mod tests {
         }
         assert!(matches!(parse_event(T_INPUT_BLOCKED, &[0]), Some(Event::InputBlocked(None))));
         assert!(parse_event(T_INPUT_BLOCKED, &[]).is_none());
-        assert!(crate::session::input_blocked_notice("Taskmgr.exe").contains("「Taskmgr.exe」"));
+        let blocked = crate::session::input_blocked_notice("Taskmgr.exe");
+        assert!(blocked.contains("「Taskmgr.exe」") || blocked.contains("\"Taskmgr.exe\""), "{blocked}");
     }
 
     #[test]
@@ -2624,7 +2650,7 @@ mod tests {
         });
 
         let err = connect("127.0.0.1", port, &test_params()).err().expect("should fail");
-        assert!(err.to_string().contains("无法识别（类型 0x55）"), "got: {err}");
+        assert!(err.to_string().contains("无法识别（类型 0x55）") || err.to_string().contains("Unrecognized reply from the host (type 0x55)"), "got: {err}");
         srv.join().unwrap();
     }
 
@@ -2637,7 +2663,7 @@ mod tests {
             let _ = read_msg(&mut s).unwrap();
         });
         let err = connect("127.0.0.1", port, &test_params()).err().expect("should fail");
-        assert_eq!(err.to_string(), HELLO_ACK_CLOSED);
+        assert_eq!(err.to_string(), hello_ack_closed());
         srv.join().unwrap();
     }
 }

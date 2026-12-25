@@ -91,7 +91,7 @@ class FileTransferService : Service() {
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_transfer)
                 .setContentTitle(context.getString(R.string.transfer_notification_title))
-                .setContentText(detail.ifBlank { "正在传输文件…" })
+                .setContentText(detail.ifBlank { com.uulan.app.model.L10n.tr("正在传输文件…", "Transferring files…") })
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openIntent)

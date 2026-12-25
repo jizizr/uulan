@@ -199,7 +199,10 @@ final class HostSessionAdapter {
         ) { [weak self] _ in
             guard let self, self.isLive else { return }
             log("host: macOS screen locked during session")
-            let msg = "对方 Mac 已锁屏：受系统安全限制，锁屏界面无法被普通应用捕获，请在那台 Mac 上解锁后继续"
+            let msg = UulanL10n.tr(
+                "对方 Mac 已锁屏：受系统安全限制，锁屏界面无法被普通应用捕获，请在那台 Mac 上解锁后继续",
+                "Remote Mac is locked. macOS does not allow regular apps to capture the lock screen; unlock that Mac to continue."
+            )
             msg.withCString { uulan_host_notice(token, $0) }
         }
         let unlockObs = dnc.addObserver(
@@ -568,19 +571,19 @@ final class HostSessionAdapter {
             }
             // Rather macOS's placeholder than no picture.
             guard let to = made ?? VirtualScreen.activeDisplays().first(where: VirtualScreen.isPlaceholder) else {
-                throw HostError.capture("macOS 没有建出虚拟显示器")
+                throw HostError.capture(UulanL10n.tr("macOS 没有建出虚拟显示器", "macOS failed to create a virtual display"))
             }
             pauseVideo(cap)
             try moveVideo(to: to)
             return
         }
         let find = { [self] in place == .home ? homeDisplay() : mainDisplay() }
-        guard find() != nil else { throw HostError.capture("显示器又断开了") }
+        guard find() != nil else { throw HostError.capture(UulanL10n.tr("显示器又断开了", "Display disconnected again")) }
         // The virtual one goes first: macOS moves its windows to the real one, which shows them all
         // when the picture is there.
         pauseVideo(cap)
         dropVirtualScreen()
-        guard let to = find() else { throw HostError.capture("显示器又断开了") }
+        guard let to = find() else { throw HostError.capture(UulanL10n.tr("显示器又断开了", "Display disconnected again")) }
         try moveVideo(to: to)
     }
 
@@ -756,11 +759,15 @@ final class HostSessionAdapter {
             withdrawRemoteFiles()
             return
         }
-        let label = clip["label"] as? String ?? "\(tops.count) 项"
+        let label = clip["label"] as? String ?? UulanL10n.tr("\(tops.count) 项", "\(tops.count) items")
         let token = self.token
         if let total = (clip["total"] as? NSNumber)?.uint64Value, total > Self.macPasteLimit {
             withdrawRemoteFiles()
-            let msg = "复制的\(label)（\(Self.formatBytes(total))）超过 Mac 访达直接粘贴上限（1 GB），请拖拽到窗口或使用「发送文件…」"
+            let sizeStr = Self.formatBytes(total)
+            let msg = UulanL10n.tr(
+                "复制的\(label)（\(sizeStr)）超过 Mac 访达直接粘贴上限（1 GB），请拖拽到窗口或使用「发送文件…」",
+                "Copied \(label) (\(sizeStr)) exceeds Finder's direct paste limit (1 GB). Drag onto the window or use \"Send Files…\"."
+            )
             log("host: \(msg)")
             msg.withCString { uulan_host_notice(token, $0) }
             return
@@ -778,7 +785,7 @@ final class HostSessionAdapter {
                     DispatchQueue.main.async { self?.remoteClipCache[cid] = paths }
                 },
                 onError: { err in
-                    "粘贴失败：\(err)".withCString { uulan_host_notice(token, $0) }
+                    UulanL10n.tr("粘贴失败：\(err)", "Paste failed: \(err)").withCString { uulan_host_notice(token, $0) }
                 }
             )
             let pb = NSPasteboard.general
@@ -807,10 +814,13 @@ final class HostSessionAdapter {
 
     /// What is copied here, for the viewer to fetch: {"paths": [...]} or {"error": "..."}.
     func copiedFiles() -> [String: Any] {
-        onMainWait(3, ["error": "对方 Mac 没有及时读出剪贴板，请再试一次"] as [String: Any]) { [self] () -> [String: Any] in
+        onMainWait(3, ["error": UulanL10n.tr("对方 Mac 没有及时读出剪贴板，请再试一次", "Remote Mac timed out reading the clipboard. Try again.")] as [String: Any]) { [self] () -> [String: Any] in
             // The viewer's own files, offered here: not to be sent back.
             if remoteFilesChange >= 0 && NSPasteboard.general.changeCount == remoteFilesChange {
-                return ["error": "对方剪贴板里现在是你这台电脑刚复制的文件：要传给对方，直接在对方 Mac 里按 ⌘V 粘贴；要接收对方的文件，先在对方访达里选中它按 ⌘C"]
+                return ["error": UulanL10n.tr(
+                    "对方剪贴板里现在是你这台电脑刚复制的文件：要传给对方，直接在对方 Mac 里按 ⌘V 粘贴；要接收对方的文件，先在对方访达里选中它按 ⌘C",
+                    "The remote clipboard currently holds files you just copied here. Press ⌘V on the remote Mac to paste them, or select files in Finder there and press ⌘C to receive them."
+                )]
             }
             let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
                                                         options: [.urlReadingFileURLsOnly: true]) as? [URL]
@@ -1059,7 +1069,7 @@ final class HostSessionAdapter {
             }
         } catch {
             log("super screen: the session's display could not be streamed again: \(error)")
-            uulan_hs_fail(id, "super screen off: \(error)", ViewerReason.forError(error, when: "恢复显示器时"), true)
+            uulan_hs_fail(id, "super screen off: \(error)", ViewerReason.forError(error, when: UulanL10n.tr("恢复显示器时", "while restoring display")), true)
         }
     }
 
@@ -1170,7 +1180,7 @@ public func ls_hs_go_to(_ id: UInt64, _ place: UInt32) -> UnsafeMutablePointer<C
         try s.goTo(to)
         return nil
     } catch {
-        return errorJSON(error, when: "切换显示器时")
+        return errorJSON(error, when: UulanL10n.tr("切换显示器时", "while switching display"))
     }
 }
 
@@ -1194,7 +1204,7 @@ public func ls_hs_video_start(_ id: UInt64, _ hevc: Bool, _ chroma444: Bool, _ c
                                             regions: regions))
     } catch {
         log("failed to start: \(error)")
-        return errorJSON(error, when: "开始推流时")
+        return errorJSON(error, when: UulanL10n.tr("开始推流时", "while starting stream"))
     }
 }
 
@@ -1210,7 +1220,7 @@ public func ls_hs_video_resize(_ id: UInt64, _ w: UInt32, _ h: UInt32, _ fps: UI
         try session(id)?.resize(width: Int(w), height: Int(h), fps: Int(fps), kbps: Int(kbps))
         return nil
     } catch {
-        return errorJSON(error, when: "推流中途")
+        return errorJSON(error, when: UulanL10n.tr("推流中途", "during streaming"))
     }
 }
 
@@ -1307,7 +1317,7 @@ public func ls_hs_clip_stop(_ id: UInt64) { session(id)?.stopClipboard() }
 /// JSON {"paths": [...]} or {"error": "..."}.
 @_cdecl("ls_hs_copied_files")
 public func ls_hs_copied_files(_ id: UInt64) -> UnsafeMutablePointer<CChar>? {
-    jsonCString(session(id)?.copiedFiles() ?? ["error": "会话已结束"])
+    jsonCString(session(id)?.copiedFiles() ?? ["error": UulanL10n.tr("会话已结束", "Session ended")])
 }
 
 /// Blocks until the cover is up (at most 5 s). `img`: the picture, or NULL / 0 for black.
@@ -1373,7 +1383,7 @@ public func ls_hs_super_screen(_ id: UInt64, _ w: UInt16, _ h: UInt16, _ scale: 
         try s.startSuperScreen((Int(w), Int(h), Int(scale)))
         return jsonCString([:])
     } catch {
-        return errorJSON(error, when: "开启超级屏时")
+        return errorJSON(error, when: UulanL10n.tr("开启超级屏时", "while starting Super Screen"))
     }
 }
 

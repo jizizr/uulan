@@ -51,7 +51,9 @@ const TIMER_TOPMOST: usize = 1;
 /// SetWindowDisplayAffinity: hidden from capture (the area shows what is underneath).
 const WDA_EXCLUDEFROMCAPTURE: WINDOW_DISPLAY_AFFINITY = WINDOW_DISPLAY_AFFINITY(0x11);
 /// Told on the black screen (and in the README): the key that takes the privacy screen away here.
-pub const HOTKEY_HINT: &str = "在这台电脑上按 Ctrl+Alt+P 可以关掉隐私屏";
+pub fn hotkey_hint() -> &'static str {
+    uulan_core::i18n::tr("在这台电脑上按 Ctrl+Alt+P 可以关掉隐私屏", "Press Ctrl+Alt+P on this PC to turn off Privacy Screen")
+}
 /// A picture's longer side is scaled down to this when loaded (no screen is bigger, and it stays
 /// in memory while the privacy screen is up).
 const PICTURE_MAX: u32 = 3840;
@@ -717,14 +719,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                 shade.left += px(1.0);
                 shade.right += px(1.0);
                 shade.bottom += px(1.0);
-                text(dc, &shade, HOTKEY_HINT, px(15.0), 0x00000000, DT_BOTTOM);
-                text(dc, &r, HOTKEY_HINT, px(15.0), 0x00C0C0C0, DT_BOTTOM);
+                let hint_text = hotkey_hint();
+                text(dc, &shade, hint_text, px(15.0), 0x00000000, DT_BOTTOM);
+                text(dc, &r, hint_text, px(15.0), 0x00C0C0C0, DT_BOTTOM);
             } else {
                 let mid = (rc.top + rc.bottom) / 2;
                 let main = RECT { bottom: mid + px(18.0), top: mid - px(30.0), ..rc };
-                text(dc, &main, "此电脑正在被远程操作（uulan 隐私屏）", px(28.0), 0x00505050, DT_VCENTER);
+                text(dc, &main, uulan_core::i18n::tr("此电脑正在被远程操作（uulan 隐私屏）", "This computer is being remotely controlled (uulan Privacy Screen)"), px(28.0), 0x00505050, DT_VCENTER);
                 let hint = RECT { top: mid + px(26.0), bottom: mid + px(56.0), ..rc };
-                text(dc, &hint, HOTKEY_HINT, px(16.0), 0x00383838, DT_VCENTER);
+                text(dc, &hint, hotkey_hint(), px(16.0), 0x00383838, DT_VCENTER);
             }
             let _ = EndPaint(hwnd, &ps);
             LRESULT(0)

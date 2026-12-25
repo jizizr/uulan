@@ -7,17 +7,27 @@ import kotlin.math.roundToInt
 /** 传输分辨率上限：默认不限制，按被控端屏幕的原尺寸（不超过手机画面）传。 */
 enum class Resolution(
     val id: String,
-    val label: String,
     val reqWidth: Int,
     val reqHeight: Int,
 ) {
-    Native("Native", "不限制", 0, 0),
-    R2160("R2160", "最高 4K（3840×2160）", 3840, 2160),
-    R1944("R1944", "最高 1944p（3456×1944）", 3456, 1944),
-    R1800("R1800", "最高 1800p（3200×1800）", 3200, 1800),
-    R1440("R1440", "最高 2K（2560×1440）", 2560, 1440),
-    R1080("R1080", "最高 1080p（1920×1080）", 1920, 1080),
-    R720("R720", "最高 720p（1280×720）", 1280, 720);
+    Native("Native", 0, 0),
+    R2160("R2160", 3840, 2160),
+    R1944("R1944", 3456, 1944),
+    R1800("R1800", 3200, 1800),
+    R1440("R1440", 2560, 1440),
+    R1080("R1080", 1920, 1080),
+    R720("R720", 1280, 720);
+
+    val label: String
+        get() = when (this) {
+            Native -> L10n.tr("不限制", "No limit")
+            R2160 -> L10n.tr("最高 4K（3840×2160）", "Up to 4K (3840×2160)")
+            R1944 -> L10n.tr("最高 1944p（3456×1944）", "Up to 1944p (3456×1944)")
+            R1800 -> L10n.tr("最高 1800p（3200×1800）", "Up to 1800p (3200×1800)")
+            R1440 -> L10n.tr("最高 2K（2560×1440）", "Up to 2K (2560×1440)")
+            R1080 -> L10n.tr("最高 1080p（1920×1080）", "Up to 1080p (1920×1080)")
+            R720 -> L10n.tr("最高 720p（1280×720）", "Up to 720p (1280×720)")
+        }
 
     fun estimate(nativeWidth: Int, nativeHeight: Int): Pair<Int, Int> {
         val nw = if (nativeWidth > 0) nativeWidth else 2560
@@ -33,41 +43,82 @@ enum class Resolution(
 }
 
 /** 画质：只管压缩程度（码率），不改变画面大小。 */
-enum class Quality(val id: String, val label: String, val bpp: Double) {
-    Smooth("Smooth", "流畅", 0.04),
-    High("High", "高清", 0.08),
-    Ultra("Ultra", "超清", 0.15),
-    Original("Original", "原画", 0.30),
-    Custom("Custom", "自定义", 0.30);
+enum class Quality(val id: String, val bpp: Double) {
+    Smooth("Smooth", 0.04),
+    High("High", 0.08),
+    Ultra("Ultra", 0.15),
+    Original("Original", 0.30),
+    Custom("Custom", 0.30);
+
+    val label: String
+        get() = when (this) {
+            Smooth -> L10n.tr("流畅", "Smooth")
+            High -> L10n.tr("高清", "High")
+            Ultra -> L10n.tr("超清", "Ultra")
+            Original -> L10n.tr("原画", "Original")
+            Custom -> L10n.tr("自定义", "Custom")
+        }
 
     companion object {
         fun fromId(id: String?): Quality = entries.firstOrNull { it.id == id } ?: Ultra
     }
 }
 
-enum class CodecPref(val id: String, val label: String) {
-    Auto("Auto", "自动"),
-    H264("H264", "H.264"),
-    Hevc("Hevc", "HEVC (H.265)");
+enum class CodecPref(val id: String) {
+    Auto("Auto"),
+    H264("H264"),
+    Hevc("Hevc");
+
+    val label: String
+        get() = when (this) {
+            Auto -> L10n.tr("自动", "Auto")
+            H264 -> "H.264"
+            Hevc -> "HEVC (H.265)"
+        }
 
     companion object {
         fun fromId(id: String?): CodecPref = entries.firstOrNull { it.id == id } ?: Auto
     }
 }
 
-enum class Appearance(val id: String, val label: String) {
-    System("System", "跟随系统"),
-    Light("Light", "浅色"),
-    Dark("Dark", "深色");
+enum class Appearance(val id: String) {
+    System("System"),
+    Light("Light"),
+    Dark("Dark");
+
+    val label: String
+        get() = when (this) {
+            System -> L10n.tr("跟随系统", "System")
+            Light -> L10n.tr("浅色", "Light")
+            Dark -> L10n.tr("深色", "Dark")
+        }
 
     companion object {
         fun fromId(id: String?): Appearance = entries.firstOrNull { it.id == id } ?: System
     }
 }
 
-enum class TouchMode(val id: String, val label: String, val note: String) {
-    Direct("direct", "屏幕触控", "点哪里就是哪里：轻点左键，长按右键，按住拖动，双指滑动滚动"),
-    Trackpad("trackpad", "鼠标指针", "屏幕当触控板：单指移动指针，轻点左键，双指轻点右键，长按后拖动，双指滑动滚动");
+enum class TouchMode(val id: String) {
+    Direct("direct"),
+    Trackpad("trackpad");
+
+    val label: String
+        get() = when (this) {
+            Direct -> L10n.tr("屏幕触控", "Direct Touch")
+            Trackpad -> L10n.tr("鼠标指针", "Trackpad")
+        }
+
+    val note: String
+        get() = when (this) {
+            Direct -> L10n.tr(
+                "点哪里就是哪里：轻点左键，长按右键，按住拖动，双指滑动滚动",
+                "Tap to click, long-press to right-click, drag to move, two fingers to scroll",
+            )
+            Trackpad -> L10n.tr(
+                "屏幕当触控板：单指移动指针，轻点左键，双指轻点右键，长按后拖动，双指滑动滚动",
+                "Drag to move cursor, tap to click, two-finger tap to right-click, two-finger drag to scroll",
+            )
+        }
 
     companion object {
         fun fromId(id: String?): TouchMode = entries.firstOrNull { it.id == id } ?: Trackpad
@@ -75,10 +126,17 @@ enum class TouchMode(val id: String, val label: String, val note: String) {
 }
 
 /** 自动隐藏工具栏: when the session's quick rail folds into a small tab on the edge. */
-enum class ToolbarHiding(val id: String, val label: String) {
-    Never("never", "始终显示"),
-    InGameMode("in_game_mode", "游戏模式时隐藏"),
-    Always("always", "一直收起");
+enum class ToolbarHiding(val id: String) {
+    Never("never"),
+    InGameMode("in_game_mode"),
+    Always("always");
+
+    val label: String
+        get() = when (this) {
+            Never -> L10n.tr("始终显示", "Always visible")
+            InGameMode -> L10n.tr("游戏模式时隐藏", "Hide in Game Mode")
+            Always -> L10n.tr("一直收起", "Auto-hide")
+        }
 
     companion object {
         fun fromId(id: String?): ToolbarHiding? = entries.firstOrNull { it.id == id }
@@ -97,53 +155,54 @@ data class ConnectionPreset(
     val chroma444: Boolean,
 ) {
     companion object {
-        val ALL = listOf(
-            ConnectionPreset(
-                id = "balanced",
-                name = "超清 120fps",
-                summary = "日常推荐，兼顾清晰度与低延迟",
-                fps = 120,
-                quality = Quality.Ultra,
-                codec = CodecPref.Auto,
-                chroma444 = false,
-            ),
-            ConnectionPreset(
-                id = "hevc_hq",
-                name = "原画 60fps",
-                summary = "压缩最少，使用 HEVC 硬件解码",
-                fps = 60,
-                quality = Quality.Original,
-                codec = CodecPref.Hevc,
-                chroma444 = false,
-            ),
-            ConnectionPreset(
-                id = "low_data",
-                name = "省流 60fps",
-                summary = "压缩较多、码率低，适合弱网 Wi-Fi",
-                fps = 60,
-                quality = Quality.Smooth,
-                codec = CodecPref.Auto,
-                chroma444 = false,
-            ),
-            ConnectionPreset(
-                id = "gaming_144",
-                name = "原画 144fps",
-                summary = "最高帧率与原画码率",
-                fps = 144,
-                quality = Quality.Original,
-                codec = CodecPref.Auto,
-                chroma444 = false,
-            ),
-            ConnectionPreset(
-                id = "crisp_444",
-                name = "4:4:4 清晰文字",
-                summary = "90 fps · 原画 · HEVC 4:4:4（办公/代码）",
-                fps = 90,
-                quality = Quality.Original,
-                codec = CodecPref.Auto,
-                chroma444 = true,
-            ),
-        )
+        val ALL: List<ConnectionPreset>
+            get() = listOf(
+                ConnectionPreset(
+                    id = "balanced",
+                    name = L10n.tr("超清 120fps", "Ultra 120fps"),
+                    summary = L10n.tr("日常推荐，兼顾清晰度与低延迟", "Recommended balance of clarity and low latency"),
+                    fps = 120,
+                    quality = Quality.Ultra,
+                    codec = CodecPref.Auto,
+                    chroma444 = false,
+                ),
+                ConnectionPreset(
+                    id = "hevc_hq",
+                    name = L10n.tr("原画 60fps", "Original 60fps"),
+                    summary = L10n.tr("压缩最少，使用 HEVC 硬件解码", "Minimal compression with HEVC hardware decode"),
+                    fps = 60,
+                    quality = Quality.Original,
+                    codec = CodecPref.Hevc,
+                    chroma444 = false,
+                ),
+                ConnectionPreset(
+                    id = "low_data",
+                    name = L10n.tr("省流 60fps", "Data Saver 60fps"),
+                    summary = L10n.tr("压缩较多、码率低，适合弱网 Wi-Fi", "Lower bitrate for weak Wi-Fi"),
+                    fps = 60,
+                    quality = Quality.Smooth,
+                    codec = CodecPref.Auto,
+                    chroma444 = false,
+                ),
+                ConnectionPreset(
+                    id = "gaming_144",
+                    name = L10n.tr("原画 144fps", "Original 144fps"),
+                    summary = L10n.tr("最高帧率与原画码率", "Highest frame rate and Original bitrate"),
+                    fps = 144,
+                    quality = Quality.Original,
+                    codec = CodecPref.Auto,
+                    chroma444 = false,
+                ),
+                ConnectionPreset(
+                    id = "crisp_444",
+                    name = L10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text"),
+                    summary = L10n.tr("90 fps · 原画 · HEVC 4:4:4（办公/代码）", "90 fps · Original · HEVC 4:4:4 (Office/Code)"),
+                    fps = 90,
+                    quality = Quality.Original,
+                    codec = CodecPref.Auto,
+                    chroma444 = true,
+                ),
+            )
 
         fun matching(settings: StreamSettings, hevc444Available: Boolean): ConnectionPreset? =
             ALL.firstOrNull { p ->
@@ -173,9 +232,12 @@ data class StreamSettings(
 ) {
     /** 画质名加上在这块屏幕上大约要的码率，如「超清（约 149 Mbit/s）」；不知道屏幕大小时只有名字。 */
     fun qualityLabel(q: Quality, nativeWidth: Int = 0, nativeHeight: Int = 0): String = when {
-        q == Quality.Custom -> "自定义（$customMbps Mbit/s）"
+        q == Quality.Custom -> L10n.tr("自定义（$customMbps Mbit/s）", "Custom ($customMbps Mbit/s)")
         nativeWidth <= 0 || nativeHeight <= 0 -> q.label
-        else -> "${q.label}（约 ${(copy(quality = q).bitrateKbps(nativeWidth, nativeHeight) / 1000.0).roundToInt()} Mbit/s）"
+        else -> {
+            val mbps = (copy(quality = q).bitrateKbps(nativeWidth, nativeHeight) / 1000.0).roundToInt()
+            L10n.tr("${q.label}（约 $mbps Mbit/s）", "${q.label} (~$mbps Mbit/s)")
+        }
     }
 
     fun bitrateKbps(nativeWidth: Int = 2560, nativeHeight: Int = 1440): Int {
@@ -309,17 +371,22 @@ data class SavedHost(
 
 data class UiConfig(
     val appearance: Appearance = Appearance.System,
+    val language: AppLanguage = AppLanguage.System,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("close_to_tray", true)
         put("hide_during_session", true)
         put("appearance", appearance.id)
+        put("language", language.id)
     }
 
     companion object {
         fun fromJson(obj: JSONObject?): UiConfig {
             if (obj == null) return UiConfig()
-            return UiConfig(appearance = Appearance.fromId(obj.optString("appearance")))
+            return UiConfig(
+                appearance = Appearance.fromId(obj.optString("appearance")),
+                language = AppLanguage.fromId(obj.optString("language")),
+            )
         }
     }
 }
@@ -368,9 +435,10 @@ data class DisplayInfo(
 ) {
     fun displayLabel(index: Int): String {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return "显示屏 ${index + 1}"
+        val base = L10n.tr("显示屏 ${index + 1}", "Display ${index + 1}")
+        if (trimmed.isEmpty()) return base
         val short = if (trimmed.length > 16) trimmed.take(15) + "…" else trimmed
-        return "显示屏 ${index + 1} ($short)"
+        return "$base ($short)"
     }
 
     companion object {
@@ -534,28 +602,28 @@ data class RemoteCombo(
         /** Fallback combos matching UI_SPEC.md & crates/core/src/session_ui.rs. */
         fun fallbackForHostOs(hostOs: Int): List<RemoteCombo> = if (hostOs == 1) {
             listOf(
-                RemoteCombo(0, "开始菜单", "Win", listOf(0xE05B)),
-                RemoteCombo(1, "切换窗口", "Alt+Tab", listOf(0x38, 0x0F)),
-                RemoteCombo(2, "任务视图", "Win+Tab", listOf(0xE05B, 0x0F)),
-                RemoteCombo(3, "显示桌面", "Win+D", listOf(0xE05B, 0x20)),
-                RemoteCombo(4, "任务管理器", "Ctrl+Shift+Esc", listOf(0x1D, 0x2A, 0x01)),
-                RemoteCombo(5, "文件资源管理器", "Win+E", listOf(0xE05B, 0x12)),
-                RemoteCombo(6, "运行", "Win+R", listOf(0xE05B, 0x13)),
-                RemoteCombo(7, "截图", "Win+Shift+S", listOf(0xE05B, 0x2A, 0x1F)),
-                RemoteCombo(8, "关闭窗口", "Alt+F4", listOf(0x38, 0x3E)),
-                RemoteCombo(9, "切换输入法", "Win+Space", listOf(0xE05B, 0x39)),
+                RemoteCombo(0, L10n.tr("开始菜单", "Start Menu"), "Win", listOf(0xE05B)),
+                RemoteCombo(1, L10n.tr("切换窗口", "Switch Window"), "Alt+Tab", listOf(0x38, 0x0F)),
+                RemoteCombo(2, L10n.tr("任务视图", "Task View"), "Win+Tab", listOf(0xE05B, 0x0F)),
+                RemoteCombo(3, L10n.tr("显示桌面", "Show Desktop"), "Win+D", listOf(0xE05B, 0x20)),
+                RemoteCombo(4, L10n.tr("任务管理器", "Task Manager"), "Ctrl+Shift+Esc", listOf(0x1D, 0x2A, 0x01)),
+                RemoteCombo(5, L10n.tr("文件资源管理器", "File Explorer"), "Win+E", listOf(0xE05B, 0x12)),
+                RemoteCombo(6, L10n.tr("运行", "Run"), "Win+R", listOf(0xE05B, 0x13)),
+                RemoteCombo(7, L10n.tr("截图", "Screenshot"), "Win+Shift+S", listOf(0xE05B, 0x2A, 0x1F)),
+                RemoteCombo(8, L10n.tr("关闭窗口", "Close Window"), "Alt+F4", listOf(0x38, 0x3E)),
+                RemoteCombo(9, L10n.tr("切换输入法", "Switch Input"), "Win+Space", listOf(0xE05B, 0x39)),
             )
         } else {
             listOf(
-                RemoteCombo(0, "强制退出应用", "⌘⌥Esc", listOf(0xE05B, 0x38, 0x01)),
-                RemoteCombo(1, "Spotlight 搜索", "⌘Space", listOf(0xE05B, 0x39)),
-                RemoteCombo(2, "切换应用", "⌘Tab", listOf(0xE05B, 0x0F)),
-                RemoteCombo(3, "调度中心", "⌃↑", listOf(0x1D, 0xE048)),
-                RemoteCombo(4, "截屏 / 录屏", "⌘⇧5", listOf(0xE05B, 0x2A, 0x06)),
-                RemoteCombo(5, "切换输入法", "⌃Space", listOf(0x1D, 0x39)),
-                RemoteCombo(6, "关闭窗口", "⌘W", listOf(0xE05B, 0x11)),
-                RemoteCombo(7, "退出应用", "⌘Q", listOf(0xE05B, 0x10)),
-                RemoteCombo(8, "锁定屏幕", "⌃⌘Q", listOf(0x1D, 0xE05B, 0x10)),
+                RemoteCombo(0, L10n.tr("强制退出应用", "Force Quit"), "⌘⌥Esc", listOf(0xE05B, 0x38, 0x01)),
+                RemoteCombo(1, L10n.tr("Spotlight 搜索", "Spotlight"), "⌘Space", listOf(0xE05B, 0x39)),
+                RemoteCombo(2, L10n.tr("切换应用", "Switch App"), "⌘Tab", listOf(0xE05B, 0x0F)),
+                RemoteCombo(3, L10n.tr("调度中心", "Mission Control"), "⌃↑", listOf(0x1D, 0xE048)),
+                RemoteCombo(4, L10n.tr("截屏 / 录屏", "Screenshot"), "⌘⇧5", listOf(0xE05B, 0x2A, 0x06)),
+                RemoteCombo(5, L10n.tr("切换输入法", "Switch Input"), "⌃Space", listOf(0x1D, 0x39)),
+                RemoteCombo(6, L10n.tr("关闭窗口", "Close Window"), "⌘W", listOf(0xE05B, 0x11)),
+                RemoteCombo(7, L10n.tr("退出应用", "Quit App"), "⌘Q", listOf(0xE05B, 0x10)),
+                RemoteCombo(8, L10n.tr("锁定屏幕", "Lock Screen"), "⌃⌘Q", listOf(0x1D, 0xE05B, 0x10)),
             )
         }
     }
@@ -574,9 +642,9 @@ data class RemoteFileEntry(
     companion object {
         fun parseListing(raw: String): RemoteDirListing {
             val obj = runCatching { JSONObject(raw) }.getOrNull()
-                ?: return RemoteDirListing(error = "解析目录响应失败")
+                ?: return RemoteDirListing(error = L10n.tr("解析目录响应失败", "Failed to parse directory response"))
             if (obj.has("error")) {
-                return RemoteDirListing(error = obj.optString("error", "无法读取目录"))
+                return RemoteDirListing(error = obj.optString("error", L10n.tr("无法读取目录", "Unable to read directory")))
             }
             val arr = obj.optJSONArray("entries")
             val entries = buildList {

@@ -204,8 +204,16 @@ pub(crate) fn as_user() -> Result<Box<dyn std::any::Any>, String> {
     if !system_mode() {
         return Ok(Box::new(()));
     }
-    let t = service::user_token().ok_or("对方电脑还没有用户登录，不能读取文件")?;
-    let user = t.impersonate().map_err(|e| format!("无法以登录用户的身份读取文件：{e}"))?;
+    let t = service::user_token().ok_or_else(|| {
+        uulan_core::i18n::tr("对方电脑还没有用户登录，不能读取文件", "No user is signed in on the remote PC; cannot read files")
+    })?;
+    let user = t.impersonate().map_err(|e| {
+        if uulan_core::i18n::is_en() {
+            format!("Cannot read files as the signed-in user: {e}")
+        } else {
+            format!("无法以登录用户的身份读取文件：{e}")
+        }
+    })?;
     Ok(Box::new(user))
 }
 
@@ -269,18 +277,35 @@ pub(crate) fn copied_files() -> Result<Vec<std::path::PathBuf>, String> {
     use crate::win::shell::ClipRead;
     read_copied_files(std::time::Duration::from_secs(1)).map_err(|e| {
         log(format!("file pull: no files taken off the clipboard: {e:?}"));
+        let tr = uulan_core::i18n::tr;
         match e {
             // What the viewer itself copied last, offered here as virtual files.
-            ClipRead::NotOnDisk if crate::win::clipfiles::is_our_seq(crate::win::clipboard::sequence()) => {
-                "对方剪贴板里现在是你这台电脑刚复制的文件：要传给对方，直接在对方电脑里按 Ctrl+V 粘贴；要接收对方的文件，先在对方电脑里选中它按 Ctrl+C".into()
-            }
-            ClipRead::NoFiles => "对方电脑的剪贴板里没有文件：先在那台电脑上选中文件，按 Ctrl+C 复制".into(),
-            ClipRead::NotOnDisk => {
-                "对方复制的不是磁盘上的文件（比如压缩包里或手机里的文件）：先在那台电脑上把它们粘贴到某个文件夹，再从那里复制".into()
-            }
-            ClipRead::Busy => "对方电脑的剪贴板正被其他程序占用，请稍后再试".into(),
+            ClipRead::NotOnDisk if crate::win::clipfiles::is_our_seq(crate::win::clipboard::sequence()) => tr(
+                "对方剪贴板里现在是你这台电脑刚复制的文件：要传给对方，直接在对方电脑里按 Ctrl+V 粘贴；要接收对方的文件，先在对方电脑里选中它按 Ctrl+C",
+                "The remote clipboard currently holds files copied from this PC. Press Ctrl+V on the remote PC to paste them, or copy files there first to receive them.",
+            )
+            .into(),
+            ClipRead::NoFiles => tr(
+                "对方电脑的剪贴板里没有文件：先在那台电脑上选中文件，按 Ctrl+C 复制",
+                "No files on the remote clipboard. Select files on the remote PC and press Ctrl+C first.",
+            )
+            .into(),
+            ClipRead::NotOnDisk => tr(
+                "对方复制的不是磁盘上的文件（比如压缩包里或手机里的文件）：先在那台电脑上把它们粘贴到某个文件夹，再从那里复制",
+                "Copied items are not on-disk files (e.g., from inside an archive or phone). Paste them into a folder on the remote PC and copy again.",
+            )
+            .into(),
+            ClipRead::Busy => tr(
+                "对方电脑的剪贴板正被其他程序占用，请稍后再试",
+                "The remote clipboard is in use by another program. Please try again shortly.",
+            )
+            .into(),
             ClipRead::Unreadable(e) => {
-                format!("读不到对方电脑剪贴板里的文件（错误 0x{:08X}）：请在那台电脑上重新复制一次再试", e.code().0)
+                if uulan_core::i18n::is_en() {
+                    format!("Could not read files from the remote clipboard (error 0x{:08X}). Copy them again on the remote PC and retry.", e.code().0)
+                } else {
+                    format!("读不到对方电脑剪贴板里的文件（错误 0x{:08X}）：请在那台电脑上重新复制一次再试", e.code().0)
+                }
             }
         }
     })
@@ -575,22 +600,42 @@ pub fn system_report() -> String {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
     let _com = crate::win::ComGuard::init();
     let _mf = crate::win::MfGuard::startup();
-    let mut s = format!("Windows：{}\n", windows_version());
+    let en = uulan_core::i18n::is_en();
+    let mut s = format!("Windows: {}\n", windows_version());
     s += &format!(
-        "系统服务：{}；本程序以管理员身份运行：{}\n",
-        match service::state() {
-            None => "没装".to_string(),
-            Some(windows::Win32::System::Services::SERVICE_RUNNING) => "在运行".to_string(),
-            Some(st) => format!("装了但没在运行（状态 {}）", st.0),
-        },
-        if self_elevated() { "是" } else { "否" }
+        "{}\n",
+        if en {
+            format!(
+                "System service: {}; running as administrator: {}",
+                match service::state() {
+                    None => "not installed".to_string(),
+                    Some(windows::Win32::System::Services::SERVICE_RUNNING) => "running".to_string(),
+                    Some(st) => format!("installed but stopped (state {})", st.0),
+                },
+                if self_elevated() { "yes" } else { "no" }
+            )
+        } else {
+            format!(
+                "系统服务：{}；本程序以管理员身份运行：{}",
+                match service::state() {
+                    None => "没装".to_string(),
+                    Some(windows::Win32::System::Services::SERVICE_RUNNING) => "在运行".to_string(),
+                    Some(st) => format!("装了但没在运行（状态 {}）", st.0),
+                },
+                if self_elevated() { "是" } else { "否" }
+            )
+        }
     );
-    s += &format!("虚拟显示器：{}\n", match vdisplay::status() {
-        vdisplay::Status::Ready => "驱动已装".to_string(),
-        vdisplay::Status::Borrowed => "借用别的程序装的".to_string(),
-        vdisplay::Status::Missing(why) => why,
-    });
-    s += "\n显卡：\n";
+    s += &format!(
+        "{}: {}\n",
+        if en { "Virtual display" } else { "虚拟显示器" },
+        match vdisplay::status() {
+            vdisplay::Status::Ready => uulan_core::i18n::tr("驱动已装", "driver installed").to_string(),
+            vdisplay::Status::Borrowed => uulan_core::i18n::tr("借用别的程序装的", "borrowed from another app").to_string(),
+            vdisplay::Status::Missing(why) => why,
+        }
+    );
+    s += if en { "\nGraphics adapters:\n" } else { "\n显卡：\n" };
     let mut any = false;
     unsafe {
         if let Ok(f) = CreateDXGIFactory1::<IDXGIFactory1>() {
@@ -599,14 +644,25 @@ pub fn system_report() -> String {
                 let Ok(d) = ad.GetDesc1() else { continue };
                 any = true;
                 let name = String::from_utf16_lossy(&d.Description);
-                s += &format!(
-                    "  {} (VEN_{:04X} DEV_{:04X}, 显存 {} MB{})\n",
-                    name.trim_end_matches('\0'),
-                    d.VendorId,
-                    d.DeviceId,
-                    d.DedicatedVideoMemory >> 20,
-                    if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 { "，软件渲染" } else { "" }
-                );
+                s += &if en {
+                    format!(
+                        "  {} (VEN_{:04X} DEV_{:04X}, VRAM {} MB{})\n",
+                        name.trim_end_matches('\0'),
+                        d.VendorId,
+                        d.DeviceId,
+                        d.DedicatedVideoMemory >> 20,
+                        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 { ", software renderer" } else { "" }
+                    )
+                } else {
+                    format!(
+                        "  {} (VEN_{:04X} DEV_{:04X}, 显存 {} MB{})\n",
+                        name.trim_end_matches('\0'),
+                        d.VendorId,
+                        d.DeviceId,
+                        d.DedicatedVideoMemory >> 20,
+                        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 { "，软件渲染" } else { "" }
+                    )
+                };
                 for o in 0.. {
                     let Ok(out) = ad.EnumOutputs(o) else { break };
                     let Ok(od) = out.GetDesc() else { continue };
@@ -618,31 +674,41 @@ pub fn system_report() -> String {
                         r.bottom - r.top,
                         r.left,
                         r.top,
-                        if od.AttachedToDesktop.as_bool() { "" } else { "（未接入桌面）" }
+                        if od.AttachedToDesktop.as_bool() {
+                            ""
+                        } else if en {
+                            " (not attached to desktop)"
+                        } else {
+                            "（未接入桌面）"
+                        }
                     );
                 }
             }
         }
     }
     if !any {
-        s += "  （一个都没找到）\n";
+        s += if en { "  (none found)\n" } else { "  （一个都没找到）\n" };
     }
-    s += "\n可被控的显示器：\n";
+    s += if en { "\nControllable displays:\n" } else { "\n可被控的显示器：\n" };
     let all = displays::all();
     if all.is_empty() {
-        s += "  （没有）\n";
+        s += if en { "  (none)\n" } else { "  （没有）\n" };
     }
     for d in all {
-        s += &format!("  {} \"{}\" {}×{}{} 在 {}\n", d.id, d.name, d.width(), d.height(), if d.main { " 主屏" } else { "" }, d.adapter);
+        s += &if en {
+            format!("  {} \"{}\" {}×{}{} on {}\n", d.id, d.name, d.width(), d.height(), if d.main { " primary" } else { "" }, d.adapter)
+        } else {
+            format!("  {} \"{}\" {}×{}{} 在 {}\n", d.id, d.name, d.width(), d.height(), if d.main { " 主屏" } else { "" }, d.adapter)
+        };
     }
-    s += "\nWindows 认出的显示器：\n";
+    s += if en { "\nDisplays recognized by Windows:\n" } else { "\nWindows 认出的显示器：\n" };
     for d in displays::describe() {
         s += &format!("  {d}\n");
     }
-    s += "\n硬件视频编码器：\n";
+    s += if en { "\nHardware video encoders:\n" } else { "\n硬件视频编码器：\n" };
     let encoders = encoder::describe();
     if encoders.is_empty() {
-        s += "  （没有）\n";
+        s += if en { "  (none)\n" } else { "  （没有）\n" };
     }
     for e in encoders {
         s += &format!("  {e}\n");

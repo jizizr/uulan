@@ -718,7 +718,13 @@ pub(crate) fn run(server: Arc<Server>, stream: TcpStream) {
     let behind = server.behind(peer);
     // Whom it is for: in the log and to the person at the host.
     let viewer = match behind {
-        Some(v) => format!("{}（网页）", v.ip()),
+        Some(v) => {
+            if uulan_core::i18n::is_en() {
+                format!("{} (web)", v.ip())
+            } else {
+                format!("{}（网页）", v.ip())
+            }
+        }
         None => ip.to_string(),
     };
     log(format!("TCP connection from {peer}{}", behind.map(|v| format!(", a web page at {v}")).unwrap_or_default()));
@@ -871,7 +877,7 @@ pub(crate) fn run(server: Arc<Server>, stream: TcpStream) {
             if e.downcast_ref::<NeedsService>().is_some() || e.chain().any(|c| c.is::<NeedsService>()) {
                 refuse(&mut rd, 4, "");
             } else {
-                refuse(&mut rd, 3, &host.explain(&e, "开始推流时"));
+                refuse(&mut rd, 3, &host.explain(&e, uulan_core::i18n::tr("开始推流时", "while starting the stream")));
             }
             return end(&session, "start failed", false);
         }
@@ -1207,7 +1213,10 @@ impl Control {
                 self.geometry.cur = old;
                 log(format!("resize to {}x{} failed: {e:#}", size.0, size.1));
                 let host = self.session.host.clone();
-                self.link().fail(format!("encoder restart failed: {e:#}"), host.explain(&e, "推流中途"));
+                self.link().fail(
+                    format!("encoder restart failed: {e:#}"),
+                    host.explain(&e, uulan_core::i18n::tr("推流中途", "during streaming")),
+                );
             }
         }
     }
@@ -1369,8 +1378,14 @@ impl Control {
                 Action::Congest { level, reason } => {
                     // The one time the picture gets smaller by itself: say so.
                     match (self.geometry.congest, level) {
-                        (0, 1..) => self.link().notice("网络太慢，画面暂时缩小了，网络恢复后会自动还原"),
-                        (1.., 0) => self.link().notice("网络恢复了，画面已还原"),
+                        (0, 1..) => self.link().notice(uulan_core::i18n::tr(
+                            "网络太慢，画面暂时缩小了，网络恢复后会自动还原",
+                            "Network is slow; resolution was temporarily reduced and will restore automatically.",
+                        )),
+                        (1.., 0) => self.link().notice(uulan_core::i18n::tr(
+                            "网络恢复了，画面已还原",
+                            "Network recovered; resolution restored.",
+                        )),
                         _ => {}
                     }
                     self.geometry.congest = level;

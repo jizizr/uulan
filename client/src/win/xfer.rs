@@ -90,7 +90,7 @@ impl Ui {
             }
         }
         if !any {
-            self.set_notice("没有正在进行的文件传输");
+            self.set_notice(uulan_core::i18n::tr("没有正在进行的文件传输", "No active file transfers"));
         }
         self.update_xfer();
     }
@@ -204,7 +204,7 @@ impl Ui {
         let px = |v: f32| (v * s).round() as i32;
         let top = px(PAD_Y) + k as i32 * (px(ROW_H) + px(ROW_GAP));
         let (l, r) = (px(PAD_X), width - px(PAD_X));
-        let bw = self.text_width("取消") + px(22.0);
+        let bw = self.text_width(uulan_core::i18n::tr("取消", "Cancel")) + px(22.0);
         let cancel = RECT { left: r - bw, top, right: r, bottom: top + px(24.0) };
         let title = RECT { left: l, top, right: cancel.left - px(10.0), bottom: top + px(24.0) };
         let bar = RECT { left: l, top: top + px(30.0), right: r, bottom: top + px(34.0) };
@@ -233,7 +233,7 @@ impl Ui {
                         BTN
                     };
                     round_fill(hdc, &l.cancel, (6.0 * s) as i32, bg);
-                    text(hdc, "取消", &l.cancel, if row.cancelling { DIM } else { TEXT }, DT_CENTER);
+                    text(hdc, uulan_core::i18n::tr("取消", "Cancel"), &l.cancel, if row.cancelling { DIM } else { TEXT }, DT_CENTER);
                     let h = l.bar.bottom - l.bar.top;
                     round_fill(hdc, &l.bar, h, TRACK);
                     let w = l.bar.right - l.bar.left;

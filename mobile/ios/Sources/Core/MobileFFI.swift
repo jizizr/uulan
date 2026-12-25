@@ -184,11 +184,13 @@ struct DesktopUiConfig: Equatable, Codable {
     var closeToTray: Bool = true
     var hideDuringSession: Bool = true
     var appearance: String = "System"
+    var language: String = "System"
 
     enum CodingKeys: String, CodingKey {
         case closeToTray = "close_to_tray"
         case hideDuringSession = "hide_during_session"
         case appearance
+        case language
     }
 
     init() {}
@@ -198,6 +200,7 @@ struct DesktopUiConfig: Equatable, Codable {
         closeToTray = try c.decodeIfPresent(Bool.self, forKey: .closeToTray) ?? true
         hideDuringSession = try c.decodeIfPresent(Bool.self, forKey: .hideDuringSession) ?? true
         appearance = try c.decodeIfPresent(String.self, forKey: .appearance) ?? "System"
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? "System"
     }
 }
 
@@ -249,6 +252,14 @@ enum MobileBridge {
         uulan_mobile_init(dataDirectoryURL.path, downloadDirectoryURL.path)
     }
 
+    static func setLanguage(_ code: UInt8) {
+        uulan_mobile_set_language(code)
+    }
+
+    static func setSystemLang(_ isEn: Bool) {
+        uulan_mobile_set_system_lang(isEn)
+    }
+
     private static func takeString(_ p: UnsafeMutablePointer<CChar>?) -> String? {
         guard let p else { return nil }
         defer { uulan_free_string(p) }
@@ -260,7 +271,7 @@ enum MobileBridge {
             connect: { json in
                 var err: UnsafeMutablePointer<CChar>?
                 guard let h = uulan_net_connect(json, &err) else {
-                    return .failure(ViewerError(takeString(err) ?? "连接失败"))
+                    return .failure(ViewerError(takeString(err) ?? UulanL10n.tr("连接失败", "Connection failed")))
                 }
                 return .success(h)
             },
@@ -312,7 +323,7 @@ enum MobileBridge {
             connectViewerFileLink: { viewerId, host, port, token in
                 var err: UnsafeMutablePointer<CChar>?
                 guard uulan_viewer_file_connect(viewerId, host, port, token, &err) else {
-                    return .failure(ViewerError(takeString(err) ?? "无法建立文件连接"))
+                    return .failure(ViewerError(takeString(err) ?? UulanL10n.tr("无法建立文件连接", "Failed to open file link")))
                 }
                 return .success(())
             },
@@ -423,7 +434,7 @@ enum MobileBridge {
 
     /// 检查更新（纯判断，不联网）：{"update": {...} | null} 或 {"error": "..."}。
     static func updateCheck(releasesJSON: String, current: String) -> String {
-        takeString(uulan_mobile_update_check(releasesJSON, "ios", current)) ?? #"{"error":"检查更新失败"}"#
+        takeString(uulan_mobile_update_check(releasesJSON, "ios", current)) ?? UulanL10n.tr(#"{"error":"检查更新失败"}"#, #"{"error":"Update check failed"}"#)
     }
 
     // MARK: - File Connection & Transfers

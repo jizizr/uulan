@@ -221,8 +221,8 @@ pub(crate) fn mobile_discover_impl(port: u16, saved_json: &str, timeout_ms: u32)
                 "name": f.name,
                 "os": f.os,
                 "id": f.id,
-                "via": f.via,
-                "mac_via": f.mac_via,
+                "via": discovery::via_label(&f.via),
+                "mac_via": discovery::via_label(&f.mac_via),
                 "displays": displays,
             })
         })
@@ -237,6 +237,7 @@ pub unsafe extern "C" fn uulan_mobile_discover(port: u16, saved_json: *const c_c
 
 pub(crate) fn mobile_config_load_impl() -> String {
     let cfg = Config::load();
+    uulan_core::i18n::set_language(cfg.ui.language);
     serde_json::to_string(&cfg).unwrap_or_else(|_| "{}".into())
 }
 
@@ -249,6 +250,7 @@ pub(crate) fn mobile_config_save_impl(json_str: &str) -> bool {
     let Ok(cfg) = serde_json::from_str::<Config>(json_str) else {
         return false;
     };
+    uulan_core::i18n::set_language(cfg.ui.language);
     cfg.save();
     true
 }
@@ -259,6 +261,20 @@ pub unsafe extern "C" fn uulan_mobile_config_save(json: *const c_char) -> bool {
         return false;
     }
     mobile_config_save_impl(&str_arg(json))
+}
+
+#[no_mangle]
+pub extern "C" fn uulan_mobile_set_language(code: u8) {
+    uulan_core::i18n::set_language_code(code);
+}
+
+#[no_mangle]
+pub extern "C" fn uulan_mobile_set_system_lang(is_en: bool) {
+    uulan_core::i18n::set_system_lang(if is_en {
+        uulan_core::i18n::Lang::En
+    } else {
+        uulan_core::i18n::Lang::Zh
+    });
 }
 
 // ---- keys (uulan_core::keymap): every platform's key codes -> PC Set-1 scancodes; 0 = none ----
@@ -580,13 +596,17 @@ where
                             let (flags, msg) = match (bye, host_error.take()) {
                                 (Some(code), _) => (CLOSED_BY_HOST_BYE, uulan_core::session::bye_message(code).to_string()),
                                 (None, Some((retry, text))) => (if retry { CLOSED_RETRY } else { 0 }, text),
-                                (None, None) => (CLOSED_RETRY, format!("连接已断开：{reason}")),
+                                (None, None) => (CLOSED_RETRY, if uulan_core::i18n::is_en() {
+                                    format!("Disconnected: {reason}")
+                                } else {
+                                    format!("连接已断开：{reason}")
+                                }),
                             };
                             on_event(EV_CLOSED, flags, 0, 0, 0, 0, msg.as_bytes());
                             break;
                         }
                         Event::SecureDesktop(true) => {
-                            on_event(EV_NOTICE, 0, 0, 0, 0, 0, uulan_core::session::SECURE_DESKTOP_NOTICE.as_bytes())
+                            on_event(EV_NOTICE, 0, 0, 0, 0, 0, uulan_core::session::secure_desktop_notice().as_bytes())
                         }
                         Event::InputBlocked(Some(app)) => {
                             on_event(EV_NOTICE, 0, 0, 0, 0, 0, uulan_core::session::input_blocked_notice(&app).as_bytes())
@@ -1334,7 +1354,11 @@ pub(crate) fn viewer_file_connect_impl(viewer: u64, host: &str, port: u16, token
         .to_socket_addrs()
         .ok()
         .and_then(|mut a| a.find(|a| a.is_ipv4()))
-        .ok_or_else(|| format!("找不到 {host}"))?;
+        .ok_or_else(|| if uulan_core::i18n::is_en() {
+            format!("Cannot resolve host {host}")
+        } else {
+            format!("找不到 {host}")
+        })?;
 
     // Progress and notices go to the session bound with uulan_viewer_bind_net (the phones);
     // without one (the Mac) they are only logged.
@@ -1423,7 +1447,7 @@ pub(crate) fn files_list_clip_impl(viewer: u64, clip: u32) -> String {
 pub fn list_clip_json(link: Option<FileLink>, clip: u32) -> String {
     let r = match link {
         Some(l) => l.list_clip(clip, Duration::from_secs(20)),
-        None => Err("文件传输连接已断开".into()),
+        None => Err(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected").into()),
     };
     let v = match r {
         Ok(entries) => {
@@ -1449,9 +1473,9 @@ pub fn fetch_clip_json(link: Option<FileLink>, clip: u32, who: &str) -> String {
     let r = match link {
         Some(l) => {
             log(&format!("files: pasting clip {clip} from {who}"));
-            l.fetch_clip(clip).recv_timeout(Duration::from_secs(3600)).unwrap_or_else(|_| Err("对方电脑没有回应".into()))
+            l.fetch_clip(clip).recv_timeout(Duration::from_secs(3600)).unwrap_or_else(|_| Err(uulan_core::i18n::tr("对方电脑没有回应", "Remote did not respond").into()))
         }
-        None => Err("文件传输连接已断开".into()),
+        None => Err(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected").into()),
     };
     let v = match r {
         Ok(paths) => json!({ "paths": paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>() }),
@@ -1464,7 +1488,7 @@ pub(crate) fn files_list_dir_impl(viewer: u64, path: &str, hidden: bool) -> Stri
     use uulan_core::files::EntryKind;
     let r = match viewer_link(viewer) {
         Some(l) => l.list_dir(path, hidden, Duration::from_secs(20)),
-        None => Err("文件传输连接已断开".into()),
+        None => Err(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected").into()),
     };
     let v = match r {
         Ok(list) => {
@@ -1716,7 +1740,8 @@ mod tests {
                 .unwrap();
         assert!(none["update"].is_null() && none.get("error").is_none());
         let bad: Value = serde_json::from_str(&update_check_impl("<html>", "android", "0.1.0")).unwrap();
-        assert!(bad["error"].as_str().unwrap().contains("不是发布列表"));
+        let err = bad["error"].as_str().unwrap();
+        assert!(err.contains("不是发布列表") || err.to_lowercase().contains("not a release list"), "{err}");
 
         let opts: Value = serde_json::from_str(&take_c_str(unsafe { uulan_mobile_stream_options() })).unwrap();
         assert!(!opts["resolutions"].as_array().unwrap().is_empty());

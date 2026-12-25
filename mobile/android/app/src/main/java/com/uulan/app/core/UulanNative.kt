@@ -75,6 +75,10 @@ object UulanNative {
 
     @JvmStatic external fun configSave(json: String): Boolean
 
+    @JvmStatic external fun setLanguage(code: Int)
+
+    @JvmStatic external fun setSystemLang(isEn: Boolean)
+
     @JvmStatic external fun combos(hostOs: Int): String
 
     /** An Android KEYCODE_* -> PC Set-1 scancode, 0 if none (crates/core/src/keymap.rs). */

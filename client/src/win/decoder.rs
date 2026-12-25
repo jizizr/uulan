@@ -166,9 +166,15 @@ impl Decoder {
             Err(mf) if hevc && backend == Backend::Auto => {
                 super::log_crumb(&format!("no usable Media Foundation HEVC decoder ({mf:#}); using D3D11VA"));
                 va(device).map_err(|e| {
-                    anyhow!(
-                        "这台电脑不能解码 HEVC：显卡没有 HEVC 硬件解码（{e:#}），也没有安装「HEVC 视频扩展」。请把编码改为 H.264"
-                    )
+                    anyhow::Error::new(super::UserError(if uulan_core::i18n::is_en() {
+                        format!(
+                            "This PC cannot decode HEVC: GPU has no HEVC hardware decoder ({e:#}), and \"HEVC Video Extensions\" is not installed. Please switch codec to H.264."
+                        )
+                    } else {
+                        format!(
+                            "这台电脑不能解码 HEVC：显卡没有 HEVC 硬件解码（{e:#}），也没有安装「HEVC 视频扩展」。请把编码改为 H.264"
+                        )
+                    }))
                 })
             }
             Err(e) => Err(e),
@@ -183,7 +189,7 @@ impl Decoder {
                 self.is_444 = sps_444;
                 if sps_444 && matches!(self.inner, Inner::Mf(_)) {
                     let va = VaDecoder::new_444(&self.device, self.width, self.height)
-                        .context("切换 HEVC 4:4:4 硬件解码失败")?;
+                        .context(uulan_core::i18n::tr("切换 HEVC 4:4:4 硬件解码失败", "Failed to switch to HEVC 4:4:4 hardware decoding"))?;
                     self.inner = Inner::Va(va);
                     self.stream_changed = true;
                 }

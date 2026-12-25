@@ -127,41 +127,73 @@ impl uulan_ui::HostBackend for WinHost {
         // This app hosts (no service running): as administrator it can at least reach elevated
         // windows; otherwise Windows drops the viewer's input to them (host/input.rs).
         let elevated = host::self_elevated();
+        let tr = uulan_core::i18n::tr;
         let hint = match (state, running) {
-            (None, _) if elevated => {
-                "未安装：uulan 以管理员身份运行，能操作管理员窗口；但锁屏、登录界面和 UAC 授权弹窗出现时，对方看不到也操作不了"
-            }
-            (None, _) => "未安装：管理员窗口在前台时对方操作不了；锁屏、登录界面和 UAC 授权弹窗出现时，对方看不到也操作不了",
-            (Some(_), false) => "服务已安装但没有运行",
-            (Some(_), true) if !current => "服务还是旧版本，点「更新服务」更新",
+            (None, _) if elevated => tr(
+                "未安装：uulan 以管理员身份运行，能操作管理员窗口；但锁屏、登录界面和 UAC 授权弹窗出现时，对方看不到也操作不了",
+                "Not installed: uulan is running as administrator, so elevated windows work; however, lock screen, sign-in, and UAC prompts are not visible or controllable.",
+            ),
+            (None, _) => tr(
+                "未安装：管理员窗口在前台时对方操作不了；锁屏、登录界面和 UAC 授权弹窗出现时，对方看不到也操作不了",
+                "Not installed: elevated windows cannot be controlled, and lock screen, sign-in, and UAC prompts are not visible or controllable.",
+            ),
+            (Some(_), false) => tr("服务已安装但没有运行", "Service is installed but not running"),
+            (Some(_), true) if !current => tr("服务还是旧版本，点「更新服务」更新", "Service is outdated; click \"Update Service\" to update"),
             _ => "",
         };
         let warning = (!running && !elevated).then_some(uulan_ui::PermissionWarning {
-            short: "没装系统服务：管理员窗口会挡住远程操作",
-            detail: "uulan 现在以普通权限运行。这台电脑上以管理员身份运行的窗口（任务管理器、安装程序、\
-                     UU 远程等远程软件的窗口）在前台时，Windows 会挡住对方的鼠标和键盘，看起来就像鼠标失灵了；\
-                     锁屏、登录界面和 UAC 授权弹窗出现时，对方也看不到。点下面的按钮装上系统服务就好，\
-                     或者退出 uulan 后右键它选「以管理员身份运行」。",
+            short: tr(
+                "没装系统服务：管理员窗口会挡住远程操作",
+                "System service missing: elevated windows block remote input",
+            ),
+            detail: tr(
+                "uulan 现在以普通权限运行。这台电脑上以管理员身份运行的窗口（任务管理器、安装程序、\
+                 UU 远程等远程软件的窗口）在前台时，Windows 会挡住对方的鼠标和键盘，看起来就像鼠标失灵了；\
+                 锁屏、登录界面和 UAC 授权弹窗出现时，对方也看不到。点下面的按钮装上系统服务就好，\
+                 或者退出 uulan 后右键它选「以管理员身份运行」。",
+                "uulan is running with standard permissions. When an elevated window (Task Manager, installers, etc.) is focused, \
+                 Windows blocks remote mouse and keyboard input, and lock screen / UAC prompts are invisible. \
+                 Click below to install the system service, or quit and run uulan as administrator.",
+            ),
         });
         let mut list = vec![uulan_ui::Permission {
-            name: "锁屏和 UAC 弹窗（系统服务）",
+            name: tr("锁屏和 UAC 弹窗（系统服务）", "Lock screen & UAC prompts (System service)"),
             granted: current,
             required: false,
             hint: hint.into(),
-            action: if state.is_some() { "更新服务" } else { "安装服务" },
-            done: "已安装",
+            action: if state.is_some() {
+                tr("更新服务", "Update Service")
+            } else {
+                tr("安装服务", "Install Service")
+            },
+            done: tr("已安装", "Installed"),
             warning,
         }];
         // Installed along with the service, which goes without it if that fails.
         if state.is_some() {
             let status = virtual_monitor();
             list.push(uulan_ui::Permission {
-                name: "熄屏、超级屏和没接显示器时（虚拟显示器）",
+                name: tr(
+                    "熄屏、超级屏和没接显示器时（虚拟显示器）",
+                    "Display Off, Super Screen & headless use (Virtual display)",
+                ),
                 granted: !matches!(status, Status::Missing(_)),
                 required: false,
-                done: if matches!(status, Status::Borrowed) { "借用别的程序装的" } else { "已安装" },
-                hint: if let Status::Missing(why) = status { format!("用不了：{why}").into() } else { "".into() },
-                action: "重新安装",
+                done: if matches!(status, Status::Borrowed) {
+                    tr("借用别的程序装的", "Using existing driver")
+                } else {
+                    tr("已安装", "Installed")
+                },
+                hint: if let Status::Missing(why) = status {
+                    if uulan_core::i18n::is_en() {
+                        format!("Unavailable: {why}").into()
+                    } else {
+                        format!("用不了：{why}").into()
+                    }
+                } else {
+                    "".into()
+                },
+                action: tr("重新安装", "Reinstall"),
                 warning: None,
             });
         }

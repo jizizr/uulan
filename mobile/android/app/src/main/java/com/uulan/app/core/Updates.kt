@@ -3,6 +3,7 @@ package com.uulan.app.core
 import android.content.Context
 import android.content.SharedPreferences
 import com.uulan.app.BuildConfig
+import com.uulan.app.model.L10n
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -18,7 +19,7 @@ data class AppUpdate(
     val date: String,
     val notes: List<String>,
 ) {
-    val label: String get() = if (nightly) "测试版 $version" else version
+    val label: String get() = if (nightly) L10n.tr("测试版 $version", "Nightly $version") else version
 
     /** 发布页上要下的文件。 */
     val asset: String get() = if (nightly) "uulan-android-nightly.apk" else "uulan-android-$version.apk"
@@ -137,7 +138,7 @@ internal class UpdateStore(context: Context) {
                 conn.disconnect()
             }
         } catch (e: IOException) {
-            throw IOException("连不上 GitHub（${e.message ?: e.javaClass.simpleName}）", e)
+            throw IOException(L10n.tr("连不上 GitHub（${e.message ?: e.javaClass.simpleName}）", "Cannot reach GitHub (${e.message ?: e.javaClass.simpleName})"), e)
         }
     }
 }

@@ -47,6 +47,7 @@ import com.uulan.app.core.UulanNative
 import com.uulan.app.input.DisplaySwitcher
 import com.uulan.app.model.CodecPref
 import com.uulan.app.model.FPS_CHOICES
+import com.uulan.app.model.L10n
 import com.uulan.app.model.Quality
 import com.uulan.app.model.Resolution
 import com.uulan.app.model.StreamSettings
@@ -57,17 +58,31 @@ import kotlin.math.roundToInt
 
 /** A page of the panel. Each opens over the one before, in the same place: the panel never grows
  *  sideways over the picture. */
-private enum class PanelPage(val title: String) {
-    Display("显示"),
-    SuperScreen("超级屏"),
-    Codec("编码"),
-    MaxResolution("传输分辨率上限"),
-    Security("安全"),
-    Input("鼠标与键盘"),
-    More("更多"),
-    Files("文件传输"),
-    Network("网络状态"),
-    Toolbar("自动隐藏工具栏"),
+private enum class PanelPage {
+    Display,
+    SuperScreen,
+    Codec,
+    MaxResolution,
+    Security,
+    Input,
+    More,
+    Files,
+    Network,
+    Toolbar;
+
+    val title: String
+        get() = when (this) {
+            Display -> L10n.tr("显示", "Display")
+            SuperScreen -> L10n.tr("超级屏", "Super Screen")
+            Codec -> L10n.tr("编码", "Codec")
+            MaxResolution -> L10n.tr("传输分辨率上限", "Max resolution")
+            Security -> L10n.tr("安全", "Security")
+            Input -> L10n.tr("鼠标与键盘", "Mouse & Keyboard")
+            More -> L10n.tr("更多", "More")
+            Files -> L10n.tr("文件传输", "File transfer")
+            Network -> L10n.tr("网络状态", "Network")
+            Toolbar -> L10n.tr("自动隐藏工具栏", "Auto-hide toolbar")
+        }
 }
 
 /** What the panel asks of the session screen. */
@@ -152,10 +167,10 @@ private fun PageHeader(title: String, onBack: () -> Unit) {
         )
         Box(
             Modifier.align(Alignment.CenterStart).size(48.dp)
-                .clickable(onClickLabel = "返回", role = Role.Button, onClick = onBack),
+                .clickable(onClickLabel = L10n.tr("返回", "Back"), role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            SessionIcon(SessionIcons.Back, Color.White, 22.dp, label = "返回")
+            SessionIcon(SessionIcons.Back, Color.White, 22.dp, label = L10n.tr("返回", "Back"))
         }
     }
 }
@@ -176,9 +191,9 @@ private fun StatusLine(session: ActiveSessionState, onClick: () -> Unit) {
         )
         Text(
             when {
-                session.privacyOn -> "隐私屏已开启，对方屏幕看不到操作"
-                session.displaysOff -> "对方屏幕已熄灭"
-                else -> "对方屏幕能看到你的操作"
+                session.privacyOn -> L10n.tr("隐私屏已开启，对方屏幕看不到操作", "Privacy Screen is on; remote screen is hidden")
+                session.displaysOff -> L10n.tr("对方屏幕已熄灭", "Remote display is off")
+                else -> L10n.tr("对方屏幕能看到你的操作", "Remote screen is visible")
             },
             color = Color(0xD9FFFFFF),
             fontSize = 12.sp,
@@ -195,23 +210,23 @@ private fun Tiles(session: ActiveSessionState, engine: SessionEngine, zoomed: Bo
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PanelTile(SessionIcons.Power, "退出远控", tint = PanelStyle.Danger) {
+        PanelTile(SessionIcons.Power, L10n.tr("退出远控", "Disconnect"), tint = PanelStyle.Danger) {
             actions.close()
             engine.disconnect()
         }
-        PanelTile(SessionIcons.Rotate, "旋转屏幕", onClick = actions.rotate)
+        PanelTile(SessionIcons.Rotate, L10n.tr("旋转屏幕", "Rotate"), onClick = actions.rotate)
         val audio = session.settings.audio
-        PanelTile(if (audio) SessionIcons.Sound else SessionIcons.SoundOff, "声音", active = audio, enabled = ready) {
+        PanelTile(if (audio) SessionIcons.Sound else SessionIcons.SoundOff, L10n.tr("声音", "Audio"), active = audio, enabled = ready) {
             engine.reconnectWith(newSettings = session.settings.copy(audio = !audio))
         }
-        PanelTile(SessionIcons.Eye, "仅观看", active = session.viewOnly) { engine.toggleViewOnly() }
-        actions.smallWindow?.let { PanelTile(SessionIcons.SmallWindow, "小窗", onClick = it) }
+        PanelTile(SessionIcons.Eye, L10n.tr("仅观看", "View only"), active = session.viewOnly) { engine.toggleViewOnly() }
+        actions.smallWindow?.let { PanelTile(SessionIcons.SmallWindow, L10n.tr("小窗", "PiP"), onClick = it) }
         if (zoomed) {
-            PanelTile(SessionIcons.Shrink, "完整显示", onClick = actions.showWhole)
+            PanelTile(SessionIcons.Shrink, L10n.tr("完整显示", "Fit"), onClick = actions.showWhole)
         } else {
-            PanelTile(SessionIcons.Expand, "铺满屏幕", onClick = actions.fillScreen)
+            PanelTile(SessionIcons.Expand, L10n.tr("铺满屏幕", "Fill"), onClick = actions.fillScreen)
         }
-        PanelTile(SessionIcons.Refresh, "刷新画面") { engine.requestKeyframe(false) }
+        PanelTile(SessionIcons.Refresh, L10n.tr("刷新画面", "Refresh")) { engine.requestKeyframe(false) }
     }
 }
 
@@ -232,9 +247,9 @@ private class PanelPages(
 
     @Composable
     fun Root() {
-        PanelHeading("操作")
+        PanelHeading(L10n.tr("操作", "Controls"))
         PanelCard {
-            PanelToggle("游戏模式", session.gameMode, "指针锁在对方画面里，适合转视角的游戏", ready) { engine.toggleGameMode() }
+            PanelToggle(L10n.tr("游戏模式", "Game Mode"), session.gameMode, L10n.tr("指针锁在对方画面里，适合转视角的游戏", "Locks pointer for camera-look games"), ready) { engine.toggleGameMode() }
         }
         PanelCard {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,7 +259,7 @@ private class PanelPages(
                 PanelNote(prefs.touchMode.note, Modifier.padding(horizontal = 4.dp))
             }
             if (prefs.touchMode == TouchMode.Trackpad) {
-                PanelToggle("显示鼠标按键", prefs.showMouseButtons) {
+                PanelToggle(L10n.tr("显示鼠标按键", "Show mouse buttons"), prefs.showMouseButtons) {
                     engine.updateMobilePrefs { it.copy(showMouseButtons = !it.showMouseButtons) }
                 }
             }
@@ -265,13 +280,13 @@ private class PanelPages(
     @Composable
     fun Display() {
         val custom = settings.quality == Quality.Custom
-        PanelHeading("帧率与画质")
+        PanelHeading(L10n.tr("帧率与画质", "Frame rate & Quality"))
         PanelCard {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PanelSegments(FPS_CHOICES.map { Segment(it, "${it}帧") }, settings.fps, ready) {
+                PanelSegments(FPS_CHOICES.map { Segment(it, L10n.tr("${it}帧", "${it}")) }, settings.fps, ready) {
                     change(settings.copy(fps = it))
                 }
-                PanelSegments(listOf(Segment(false, "预设画质"), Segment(true, "自定义码率")), custom, ready) {
+                PanelSegments(listOf(Segment(false, L10n.tr("预设画质", "Preset")), Segment(true, L10n.tr("自定义码率", "Custom"))), custom, ready) {
                     change(settings.copy(quality = if (it) Quality.Custom else Quality.Ultra))
                 }
                 if (!custom) {
@@ -284,55 +299,62 @@ private class PanelPages(
             }
             if (custom) {
                 PanelSlider(
-                    "码率上限", settings.customMbps.toFloat(), 2f..400f, 2f, { "${it.roundToInt()} Mbit/s" }, ready,
+                    L10n.tr("码率上限", "Bitrate limit"), settings.customMbps.toFloat(), 2f..400f, 2f, { "${it.roundToInt()} Mbit/s" }, ready,
                 ) { change(settings.copy(customMbps = it.roundToInt())) }
             }
+            val mbMin = (mbps(settings.quality) * 60 / 8.0).roundToInt()
             PanelNote(
-                "用流量时最多约 ${(mbps(settings.quality) * 60 / 8.0).roundToInt()} MB/分钟，画面不动时少得多",
+                L10n.tr(
+                    "用流量时最多约 $mbMin MB/分钟，画面不动时少得多",
+                    "Up to ~$mbMin MB/min on continuous motion; much less when idle",
+                ),
                 Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
             )
         }
 
         val superScreens = info.can(UulanNative.CAP_SUPER_SCREEN) && engine.superScreens(info.hostOs).isNotEmpty()
         if (info.displays.isNotEmpty()) {
-            PanelHeading("多显示屏管理")
+            PanelHeading(L10n.tr("多显示屏管理", "Displays"))
             PanelCard {
                 info.displays.forEachIndexed { i, d ->
                     PanelChoice(
                         d.displayLabel(i),
                         chosen = d.id == info.displayId,
-                        detail = "${d.width}×${d.height}${if (d.main) " · 主屏" else ""}",
+                        detail = "${d.width}×${d.height}${if (d.main) L10n.tr(" · 主屏", " · Primary") else ""}",
                         enabled = ready,
                     ) { if (d.id != info.displayId) engine.reconnectWith(newDisplayId = d.id) }
                 }
                 if (superScreens) {
-                    PanelRow("超级屏", if (session.superScreen >= 0) "已开启" else "关闭") { go(PanelPage.SuperScreen) }
+                    PanelRow(L10n.tr("超级屏", "Super Screen"), if (session.superScreen >= 0) L10n.tr("已开启", "On") else L10n.tr("关闭", "Off")) { go(PanelPage.SuperScreen) }
                 }
             }
         }
 
         val decodes444 = ui.codecSummary?.hevc444Available == true
         val can444 = decodes444 && settings.codec != CodecPref.H264
-        PanelHeading("画面")
+        PanelHeading(L10n.tr("画面", "Video"))
         PanelCard {
-            PanelRow("传输分辨率上限", settings.maxResolution.label.substringBefore('（')) { go(PanelPage.MaxResolution) }
-            PanelRow("编码", settings.codec.label) { go(PanelPage.Codec) }
+            PanelRow(L10n.tr("传输分辨率上限", "Max resolution"), settings.maxResolution.label.substringBefore('（').substringBefore(" (")) { go(PanelPage.MaxResolution) }
+            PanelRow(L10n.tr("编码", "Codec"), settings.codec.label) { go(PanelPage.Codec) }
             PanelToggle(
-                "4:4:4 清晰文字",
+                L10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text"),
                 can444 && settings.chroma444,
                 when {
-                    !decodes444 -> "这台设备不能硬件解码"
-                    settings.codec == CodecPref.H264 -> "要用 HEVC 编码"
-                    else -> "小字和彩色文字更清楚，码率更高"
+                    !decodes444 -> L10n.tr("这台设备不能硬件解码", "No HW decode on this device")
+                    settings.codec == CodecPref.H264 -> L10n.tr("要用 HEVC 编码", "Requires HEVC")
+                    else -> L10n.tr("小字和彩色文字更清楚，码率更高", "Sharper small & colored text; higher bitrate")
                 },
                 ready && can444,
             ) { change(settings.copy(chroma444 = !settings.chroma444)) }
-            PanelToggle("光标画进视频", settings.cursorInVideo, enabled = ready) {
+            PanelToggle(L10n.tr("光标画进视频", "Render cursor in video"), settings.cursorInVideo, enabled = ready) {
                 change(settings.copy(cursorInVideo = !settings.cursorInVideo))
             }
         }
         PanelNote(
-            "画面按手机屏幕的大小传，放大后自动换成更清楚的一档，不用手动调分辨率。",
+            L10n.tr(
+                "画面按手机屏幕的大小传，放大后自动换成更清楚的一档，不用手动调分辨率。",
+                "Video scales to device size automatically and sharpens when zoomed in.",
+            ),
             Modifier.padding(horizontal = 4.dp),
         )
     }
@@ -340,7 +362,10 @@ private class PanelPages(
     @Composable
     fun SuperScreens() {
         PanelNote(
-            "对方的窗口集中到一块选定大小的虚拟显示器上，实体显示器不出画面。再点一次恢复。",
+            L10n.tr(
+                "对方的窗口集中到一块选定大小的虚拟显示器上，实体显示器不出画面。再点一次恢复。",
+                "Moves remote windows onto a virtual display and blanks physical screens. Tap again to restore.",
+            ),
             Modifier.padding(horizontal = 4.dp),
         )
         PanelCard {
@@ -358,7 +383,7 @@ private class PanelPages(
                 PanelChoice(
                     c.label,
                     chosen = c == settings.codec,
-                    detail = if (c == CodecPref.Auto) "两边都支持时用 HEVC" else null,
+                    detail = if (c == CodecPref.Auto) L10n.tr("两边都支持时用 HEVC", "Uses HEVC when supported") else null,
                     enabled = ready,
                 ) { change(settings.copy(codec = c)) }
             }
@@ -374,7 +399,10 @@ private class PanelPages(
                 }
             }
         }
-        PanelNote("一般不用限制。对方显卡编码太慢、帧率上不去时再选低一档。", Modifier.padding(horizontal = 4.dp))
+        PanelNote(
+            L10n.tr("一般不用限制。对方显卡编码太慢、帧率上不去时再选低一档。", "Usually no limit is needed. Lower only if the remote encoder struggles."),
+            Modifier.padding(horizontal = 4.dp),
+        )
     }
 
     // ---- 安全 ----
@@ -389,27 +417,27 @@ private class PanelPages(
         if (cover || dark) {
             PanelCard {
                 if (cover) {
-                    PanelToggle("隐私屏", session.privacyOn, "对方屏幕盖黑，这边照常看到桌面", session.privacySupported) {
+                    PanelToggle(L10n.tr("隐私屏", "Privacy Screen"), session.privacyOn, L10n.tr("对方屏幕盖黑，这边照常看到桌面", "Covers the remote screen while you keep viewing"), session.privacySupported) {
                         engine.togglePrivacy()
                     }
                 }
                 if (dark) {
-                    PanelToggle("熄屏", session.displaysOff, "对方的显示器不出画面，断开后自动恢复", session.privacySupported) {
+                    PanelToggle(L10n.tr("熄屏", "Display Off"), session.displaysOff, L10n.tr("对方的显示器不出画面，断开后自动恢复", "Turns off remote physical displays; restores on disconnect"), session.privacySupported) {
                         engine.toggleDisplaysOff()
                     }
                 }
             }
         }
         if (!session.privacySupported || !(cover || dark)) {
-            PanelNote("对方系统不支持隐私屏", Modifier.padding(horizontal = 4.dp))
+            PanelNote(L10n.tr("对方系统不支持隐私屏", "Privacy Screen is not supported on remote OS"), Modifier.padding(horizontal = 4.dp))
         }
         if (info.can(UulanNative.CAP_PRIVACY_IMAGE)) {
             PanelCard {
-                PanelRow("隐私屏图片", if (ui.hasPrivacyImage) "更换" else "选择图片", goesOn = false) {
+                PanelRow(L10n.tr("隐私屏图片", "Privacy screen image"), if (ui.hasPrivacyImage) L10n.tr("更换", "Change") else L10n.tr("选择图片", "Choose"), goesOn = false) {
                     pickImage.launch("image/*")
                 }
                 if (ui.hasPrivacyImage) {
-                    PanelRow("恢复黑屏", goesOn = false, tint = PanelStyle.Warning) { engine.clearPrivacyImage() }
+                    PanelRow(L10n.tr("恢复黑屏", "Reset to black"), goesOn = false, tint = PanelStyle.Warning) { engine.clearPrivacyImage() }
                 }
             }
         }
@@ -419,27 +447,27 @@ private class PanelPages(
 
     @Composable
     fun Input() {
-        PanelHeading("鼠标")
+        PanelHeading(L10n.tr("鼠标", "Mouse"))
         PanelCard {
-            PanelSlider("指针速度", prefs.sensitivity, 0.25f..2.5f, 0.05f, { "${String.format("%.2f", it)}×" }) { v ->
+            PanelSlider(L10n.tr("指针速度", "Pointer speed"), prefs.sensitivity, 0.25f..2.5f, 0.05f, { "${String.format("%.2f", it)}×" }) { v ->
                 engine.updateMobilePrefs { it.copy(sensitivity = v) }
             }
-            PanelToggle("自然滚动", prefs.naturalScroll, "双指滑动时，画面跟着手指走") {
+            PanelToggle(L10n.tr("自然滚动", "Natural scrolling"), prefs.naturalScroll, L10n.tr("双指滑动时，画面跟着手指走", "Content follows fingers when scrolling")) {
                 engine.updateMobilePrefs { it.copy(naturalScroll = !it.naturalScroll) }
             }
-            PanelToggle("震动反馈", prefs.hapticFeedback) {
+            PanelToggle(L10n.tr("震动反馈", "Haptics"), prefs.hapticFeedback) {
                 engine.updateMobilePrefs { it.copy(hapticFeedback = !it.hapticFeedback) }
             }
         }
-        PanelHeading("键盘")
+        PanelHeading(L10n.tr("键盘", "Keyboard"))
         PanelCard {
             // For a real keyboard on this phone or tablet, whose keys are a PC's.
             if (info.hostOs == UulanNative.OS_MAC) {
-                PanelToggle("Ctrl 与 ⌘ 互换", settings.swapCtrlCmd) { engine.toggleSwapCtrlCmd() }
+                PanelToggle(L10n.tr("Ctrl 与 ⌘ 互换", "Swap Ctrl and ⌘"), settings.swapCtrlCmd) { engine.toggleSwapCtrlCmd() }
             }
-            PanelRow("释放所有按键", goesOn = false) {
+            PanelRow(L10n.tr("释放所有按键", "Release all keys"), goesOn = false) {
                 engine.releaseAllInput()
-                engine.showNotice("已释放所有按键")
+                engine.showNotice(L10n.tr("已释放所有按键", "All keys released"))
             }
         }
     }
@@ -454,10 +482,10 @@ private class PanelPages(
             PanelRow(PanelPage.Toolbar.title, prefs.toolbarHiding.label) { go(PanelPage.Toolbar) }
         }
         PanelCard {
-            PanelToggle("剪贴板同步", settings.clipboard, enabled = ready) {
+            PanelToggle(L10n.tr("剪贴板同步", "Clipboard sync"), settings.clipboard, enabled = ready) {
                 change(settings.copy(clipboard = !settings.clipboard))
             }
-            PanelToggle("保持屏幕常亮", prefs.keepScreenOn) {
+            PanelToggle(L10n.tr("保持屏幕常亮", "Keep screen awake"), prefs.keepScreenOn) {
                 engine.updateMobilePrefs { it.copy(keepScreenOn = !it.keepScreenOn) }
             }
         }
@@ -472,18 +500,18 @@ private class PanelPages(
             }
         }
         PanelCard {
-            PanelRow("发送文件…", goesOn = false) { pickFiles.launch(arrayOf("*/*")) }
-            PanelRow("从对方下载…", goesOn = false) {
+            PanelRow(L10n.tr("发送文件…", "Send files…"), goesOn = false) { pickFiles.launch(arrayOf("*/*")) }
+            PanelRow(L10n.tr("从对方下载…", "Download from remote…"), goesOn = false) {
                 actions.close()
                 actions.browseFiles()
             }
             if (info.can(UulanNative.CAP_FILE_PULL)) {
-                PanelRow("接收对方复制的文件", goesOn = false) { engine.pullRemoteClipboardFiles() }
+                PanelRow(L10n.tr("接收对方复制的文件", "Receive copied files"), goesOn = false) { engine.pullRemoteClipboardFiles() }
             }
         }
         if (session.transfers.isNotEmpty()) {
             PanelCard {
-                PanelRow("取消所有传输", goesOn = false, tint = PanelStyle.Danger) { engine.cancelAllTransfers() }
+                PanelRow(L10n.tr("取消所有传输", "Cancel all transfers"), goesOn = false, tint = PanelStyle.Danger) { engine.cancelAllTransfers() }
             }
         }
     }
@@ -492,17 +520,17 @@ private class PanelPages(
     fun Network(elapsedSeconds: Long) {
         val s = session.stats
         PanelCard {
-            Fact("往返延迟", "${s.rttMs} ms")
-            Fact("画面", "${s.width}×${s.height}")
-            Fact("帧率", "${s.fps} 帧")
-            Fact("码率", "${String.format("%.1f", s.mbps)} Mbit/s")
-            Fact("编码", s.codecLabel)
-            if (s.decodeMs > 0.0) Fact("解码", "${String.format("%.1f", s.decodeMs)} ms")
-            Fact("对方", info.hostName.ifBlank { session.host })
-            Fact("已连接", DisplaySwitcher.formatDuration(elapsedSeconds))
+            Fact(L10n.tr("往返延迟", "RTT"), "${s.rttMs} ms")
+            Fact(L10n.tr("画面", "Video"), "${s.width}×${s.height}")
+            Fact(L10n.tr("帧率", "FPS"), L10n.tr("${s.fps} 帧", "${s.fps} fps"))
+            Fact(L10n.tr("码率", "Bitrate"), "${String.format("%.1f", s.mbps)} Mbit/s")
+            Fact(L10n.tr("编码", "Codec"), s.codecLabel)
+            if (s.decodeMs > 0.0) Fact(L10n.tr("解码", "Decode"), "${String.format("%.1f", s.decodeMs)} ms")
+            Fact(L10n.tr("对方", "Host"), info.hostName.ifBlank { session.host })
+            Fact(L10n.tr("已连接", "Duration"), DisplaySwitcher.formatDuration(elapsedSeconds))
         }
         PanelCard {
-            PanelToggle("在画面旁显示统计", settings.showStats) { engine.toggleShowStats() }
+            PanelToggle(L10n.tr("在画面旁显示统计", "Show stats beside video"), settings.showStats) { engine.toggleShowStats() }
         }
     }
 
@@ -534,6 +562,9 @@ private class PanelPages(
                 }
             }
         }
-        PanelNote("收起后屏幕边上留一个小标签，点它工具栏就回来，几秒不用再自己收起。", Modifier.padding(horizontal = 4.dp))
+        PanelNote(
+            L10n.tr("收起后屏幕边上留一个小标签，点它工具栏就回来，几秒不用再自己收起。", "Leaves a small edge tab when hidden; tap it to show the toolbar briefly."),
+            Modifier.padding(horizontal = 4.dp),
+        )
     }
 }

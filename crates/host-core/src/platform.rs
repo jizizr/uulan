@@ -69,7 +69,7 @@ pub trait Host: Send + Sync + 'static {
     fn name(&self) -> String;
     /// This computer as the viewer's messages call it: "对方电脑", "对方 Mac".
     fn who(&self) -> &'static str {
-        "对方电脑"
+        uulan_core::i18n::tr("对方电脑", "the remote PC")
     }
     /// Displays as discovery and HelloAck list them.
     fn displays(&self) -> Vec<DisplayInfo>;
@@ -126,7 +126,7 @@ pub trait HostSession: Send + Sync {
     }
     /// What is copied here, for T_FILE_PULL.
     fn copied_files(&self) -> Result<Vec<PathBuf>, String> {
-        Err("这台电脑不支持取回复制的文件".into())
+        Err(uulan_core::i18n::tr("这台电脑不支持取回复制的文件", "This computer does not support fetching copied files").into())
     }
     /// Whether the calling thread may wait for a privacy screen change to finish when the
     /// session ends. Not one the change itself needs (a Mac's main thread, for the cover).

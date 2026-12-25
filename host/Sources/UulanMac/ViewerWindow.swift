@@ -74,7 +74,7 @@ final class ViewerView: NSView {
 
     override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
         guard !droppedPaths(info).isEmpty else { return [] }
-        controller?.showToast("松开鼠标，把文件发送到对方电脑")
+        controller?.showToast(UulanL10n.tr("松开鼠标，把文件发送到对方电脑", "Release to send files to remote"))
         return .copy
     }
 
@@ -435,8 +435,8 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "发送"
-        panel.message = "选择要发送到对方电脑的文件或文件夹"
+        panel.prompt = UulanL10n.tr("发送", "Send")
+        panel.message = UulanL10n.tr("选择要发送到对方电脑的文件或文件夹", "Choose files or folders to send to remote")
         menuOpen = true
         releaseKeys()
         unlockMouse()
@@ -459,8 +459,8 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.png, .jpeg, .bmp, .gif, .tiff]
-        panel.prompt = "用作隐私屏"
-        panel.message = "选择开启隐私屏时在对方电脑显示的画面"
+        panel.prompt = UulanL10n.tr("用作隐私屏", "Use for Privacy Screen")
+        panel.message = UulanL10n.tr("选择开启隐私屏时在对方电脑显示的画面", "Choose an image to show on remote when Privacy Screen is enabled")
         menuOpen = true
         releaseKeys()
         unlockMouse()
@@ -482,7 +482,9 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
         releaseKeys()
         unlockMouse()
         let sheet = RemoteFilesSheet(viewerId: viewerId, hostName: session.info.hostName, start: browsePath)
-        sheet.onDownload = { [weak self] label in self?.showToast("正在请对方发送\(label)…") }
+        sheet.onDownload = { [weak self] label in
+            self?.showToast(UulanL10n.tr("正在请对方发送\(label)…", "Requesting \(label) from remote…"))
+        }
         sheet.present(on: window) { [weak self] last in
             guard let self else { return }
             self.menuOpen = false
@@ -833,7 +835,10 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
             },
             onFatalFailure: { [weak self] errMsg in
                 self?.onReconnectFailed?(errMsg, false, nil)
-                self?.disconnected("新设置无法生效且恢复连接失败：\(errMsg)")
+                self?.disconnected(UulanL10n.tr(
+                    "新设置无法生效且恢复连接失败：\(errMsg)",
+                    "New settings failed and reconnection failed: \(errMsg)"
+                ))
             }
         )
     }
@@ -845,7 +850,10 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
         let vp: (width: Int, height: Int)? = (px.width >= 64 && px.height >= 64)
             ? (width: Int(px.width.rounded()), height: Int(px.height.rounded()))
             : nil
-        view.toastView.show("连接中断，正在重连…（\(reason)）", duration: 6.0)
+        view.toastView.show(UulanL10n.tr(
+            "连接中断，正在重连…（\(reason)）",
+            "Connection lost, reconnecting… (\(reason))"
+        ), duration: 6.0)
         reconnectCoordinator.reconnectAuto(
             tries: 3,
             screen: sc,
@@ -854,10 +862,13 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
             attachSession: { [weak self] next in self?.attachNewSession(next) },
             onReconnected: { [weak self] info in
                 self?.onReconnected?(info)
-                self?.showToast("已重新连接")
+                self?.showToast(UulanL10n.tr("已重新连接", "Reconnected"))
             },
             onFatalFailure: { [weak self] errMsg in
-                self?.disconnected("连接已断开：\(reason)\n重连失败：\(errMsg)")
+                self?.disconnected(UulanL10n.tr(
+                    "连接已断开：\(reason)\n重连失败：\(errMsg)",
+                    "Disconnected: \(reason)\nReconnect failed: \(errMsg)"
+                ))
             }
         )
     }
@@ -918,7 +929,7 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
                     autoReconnect(reason: reason)
                     return
                 }
-                disconnected("连接已断开：\(reason)")
+                disconnected(UulanL10n.tr("连接已断开：\(reason)", "Disconnected: \(reason)"))
                 return
             }
             disconnected(reason)
@@ -1031,7 +1042,10 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
             if !Self.keyTapWarned {
                 Self.keyTapWarned = true
                 log("viewer: no event tap (Accessibility permission?): ⌘Tab and Space shortcuts stay on this Mac")
-                showToast("⌘Tab、切换桌面等系统快捷键可能仍由这台 Mac 处理：请在「系统设置 › 隐私与安全性 › 辅助功能」里允许 uulan，再点回这个窗口")
+                showToast(UulanL10n.tr(
+                    "⌘Tab、切换桌面等系统快捷键可能仍由这台 Mac 处理：请在「系统设置 › 隐私与安全性 › 辅助功能」里允许 uulan，再点回这个窗口",
+                    "System shortcuts like ⌘Tab may still be handled by this Mac. Grant Accessibility permission to uulan in System Settings › Privacy & Security › Accessibility, then click back into this window."
+                ))
             }
             return
         }
@@ -1108,7 +1122,7 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
                             log("viewer: put the picture copied on the host on the pasteboard")
                         }
                     case let .failure(err):
-                        self.showToast("没有拿到对方复制的图片：\(err)")
+                        self.showToast(UulanL10n.tr("没有拿到对方复制的图片：\(err)", "Failed to receive copied image: \(err)"))
                     default:
                         break
                     }
@@ -1125,7 +1139,7 @@ final class ViewerController: NSObject, NSWindowDelegate, NSMenuDelegate {
                 DispatchQueue.main.async { self?.fetchedClipCache[cid] = paths }
             },
             onError: { [weak self] err in
-                self?.showToast("粘贴失败：\(err)")
+                self?.showToast(UulanL10n.tr("粘贴失败：\(err)", "Paste failed: \(err)"))
             }
         )
         let pb = NSPasteboard.general

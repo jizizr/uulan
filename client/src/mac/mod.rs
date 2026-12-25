@@ -33,6 +33,7 @@ extern "C" {
 
 swift! {
     fn ls_init(selftest: bool);
+    fn ls_set_lang(lang: u8);
     fn ls_selftest(seconds: i32) -> i32;
     fn ls_host_probe();
     fn ls_run_main_loop();
@@ -118,6 +119,7 @@ pub fn platform() -> Platform {
         host: Some(Arc::new(MacHost)),
         session_command: Some(Arc::new(dispatch_app_command)),
         diagnostics: Arc::new(diagnostics),
+        set_language: Some(Arc::new(|l| unsafe { ls_set_lang(l.code()) })),
     }
 }
 
@@ -135,14 +137,25 @@ fn diagnostics() -> uulan_ui::Diagnostics {
             .unwrap_or_default()
     };
     let mem: u64 = run("/usr/sbin/sysctl", &["-n", "hw.memsize"]).parse().unwrap_or(0);
-    let system = format!(
-        "macOS {} ({})\n机型 {}\n芯片 {}\n内存 {} GB\n",
-        run("/usr/bin/sw_vers", &["-productVersion"]),
-        run("/usr/bin/sw_vers", &["-buildVersion"]),
-        run("/usr/sbin/sysctl", &["-n", "hw.model"]),
-        run("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]),
-        mem >> 30,
-    );
+    let system = if uulan_core::i18n::is_en() {
+        format!(
+            "macOS {} ({})\nModel {}\nChip {}\nMemory {} GB\n",
+            run("/usr/bin/sw_vers", &["-productVersion"]),
+            run("/usr/bin/sw_vers", &["-buildVersion"]),
+            run("/usr/sbin/sysctl", &["-n", "hw.model"]),
+            run("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]),
+            mem >> 30,
+        )
+    } else {
+        format!(
+            "macOS {} ({})\n机型 {}\n芯片 {}\n内存 {} GB\n",
+            run("/usr/bin/sw_vers", &["-productVersion"]),
+            run("/usr/bin/sw_vers", &["-buildVersion"]),
+            run("/usr/sbin/sysctl", &["-n", "hw.model"]),
+            run("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]),
+            mem >> 30,
+        )
+    };
     uulan_ui::Diagnostics {
         log_dirs: vec![("", home.join("Library/Logs/uulan"))],
         system,
@@ -188,7 +201,9 @@ impl HostBackend for MacHost {
     }
 
     fn start(&self, port: u16, password: &str, on_status: Box<dyn Fn(Option<String>) + Send + Sync>) -> anyhow::Result<()> {
-        host::start(port, password, on_status).map_err(|e| anyhow::anyhow!("无法开启被控端：{e:#}"))
+        host::start(port, password, on_status).map_err(|e| anyhow::anyhow!(
+            if uulan_core::i18n::is_en() { format!("Failed to start host: {e:#}") } else { format!("无法开启被控端：{e:#}") }
+        ))
     }
 
     fn stop(&self) {
@@ -215,21 +230,27 @@ impl HostBackend for MacHost {
         let p = unsafe { ls_permissions() };
         vec![
             Permission {
-                name: "屏幕录制",
+                name: uulan_core::i18n::tr("屏幕录制", "Screen Recording"),
                 granted: p & 1 != 0,
                 required: true,
-                hint: "未允许：对方看不到这台 Mac 的画面".into(),
-                action: "打开系统设置",
-                done: "已允许",
+                hint: uulan_core::i18n::tr(
+                    "未允许：对方看不到这台 Mac 的画面",
+                    "Not allowed: remote cannot see this Mac's screen",
+                ).into(),
+                action: uulan_core::i18n::tr("打开系统设置", "Open System Settings"),
+                done: uulan_core::i18n::tr("已允许", "Allowed"),
                 warning: None,
             },
             Permission {
-                name: "辅助功能",
+                name: uulan_core::i18n::tr("辅助功能", "Accessibility"),
                 granted: p & 2 != 0,
                 required: true,
-                hint: "未允许：对方的键盘和鼠标操作无效".into(),
-                action: "打开系统设置",
-                done: "已允许",
+                hint: uulan_core::i18n::tr(
+                    "未允许：对方的键盘和鼠标操作无效",
+                    "Not allowed: remote keyboard and mouse input will not work",
+                ).into(),
+                action: uulan_core::i18n::tr("打开系统设置", "Open System Settings"),
+                done: uulan_core::i18n::tr("已允许", "Allowed"),
                 warning: None,
             },
         ]
@@ -548,7 +569,7 @@ impl MacSession {
         self.reconnecting = true;
         self.game_reconnect = for_game;
         if !for_game {
-            self.toast("正在应用新设置…");
+            self.toast(uulan_core::i18n::tr("正在应用新设置…", "Applying new settings…"));
         }
         let j = cstr(&viewer_params_json(&self.req, self.game, None));
         unsafe { ls_viewer_reconnect(self.id, j.as_ptr()) };
@@ -670,18 +691,16 @@ impl MacSession {
                     self.start_reconnect(false);
                 } else if was_game {
                     self.toast(if self.game {
-                        "游戏模式：鼠标已锁定，⌃⌥⇧G 退出"
+                        uulan_core::i18n::tr("游戏模式：鼠标已锁定，⌃⌥⇧G 退出", "Game Mode: cursor locked, press ⌃⌥⇧G to exit")
                     } else {
-                        "已退出游戏模式"
+                        uulan_core::i18n::tr("已退出游戏模式", "Exited Game Mode")
                     });
                 } else if show_switch_toast {
-                    self.toast(&format!(
-                        "已切换：{}×{} @ {} fps · {}",
-                        width,
-                        height,
-                        fps,
-                        codec_name
-                    ));
+                    self.toast(&if uulan_core::i18n::is_en() {
+                        format!("Switched: {}×{} @ {} fps · {}", width, height, fps, codec_name)
+                    } else {
+                        format!("已切换：{}×{} @ {} fps · {}", width, height, fps, codec_name)
+                    });
                 }
             }
         }
@@ -692,7 +711,7 @@ impl MacSession {
         self.again = false;
         self.game_reconnect = false;
         let restored = v["restored"].as_bool().unwrap_or(false);
-        let err = v["error"].as_str().unwrap_or("连接失败");
+        let err = v["error"].as_str().unwrap_or_else(|| uulan_core::i18n::tr("连接失败", "Connection failed"));
         self.req = self.good.clone();
         if self.game != self.good_game {
             self.game = self.good_game;
@@ -700,15 +719,19 @@ impl MacSession {
         }
         if restored && v["info"].is_object() {
             self.install_connected(&v["info"], ctl, end, true, false);
-            self.toast("新设置无法生效，已恢复原设置");
+            self.toast(uulan_core::i18n::tr("新设置无法生效，已恢复原设置", "New settings failed; reverted to previous settings"));
             return;
         }
         save_settings(&mut self.saved_settings, &self.req.settings, ctl);
         self.push_ui();
         if restored {
-            self.toast("新设置无法生效，已恢复原设置");
+            self.toast(uulan_core::i18n::tr("新设置无法生效，已恢复原设置", "New settings failed; reverted to previous settings"));
         } else {
-            self.toast(&format!("切换失败：{err}"));
+            self.toast(&if uulan_core::i18n::is_en() {
+                format!("Switch failed: {err}")
+            } else {
+                format!("切换失败：{err}")
+            });
         }
     }
 
@@ -747,7 +770,7 @@ impl MacSession {
                 let next = self.stream.as_ref().and_then(|s| session_ui::next_display(&s.displays, self.req.display_id));
                 match next {
                     Some(k) => self.on_cmd(Cmd::Display(k), ctl),
-                    None => self.toast("对方只有一个显示屏"),
+                    None => self.toast(uulan_core::i18n::tr("对方只有一个显示屏", "Remote only has one display")),
                 }
             }
             Cmd::Fullscreen => self.viewer_cmd("fullscreen"),
@@ -760,9 +783,9 @@ impl MacSession {
                     self.start_reconnect(true);
                 } else {
                     self.toast(if self.game {
-                        "游戏模式：鼠标已锁定，⌃⌥⇧G 退出"
+                        uulan_core::i18n::tr("游戏模式：鼠标已锁定，⌃⌥⇧G 退出", "Game Mode: cursor locked, press ⌃⌥⇧G to exit")
                     } else {
-                        "已退出游戏模式"
+                        uulan_core::i18n::tr("已退出游戏模式", "Exited Game Mode")
                     });
                 }
             }
@@ -785,7 +808,7 @@ impl MacSession {
             Cmd::ClearPrivacyImage => match crate::config::set_privacy_image(None) {
                 Ok(()) => {
                     self.viewer_cmd("sync_privacy_image");
-                    self.toast("隐私屏已恢复为黑屏");
+                    self.toast(uulan_core::i18n::tr("隐私屏已恢复为黑屏", "Privacy screen reset to black"));
                     self.push_ui();
                 }
                 Err(e) => self.toast(&e),
@@ -853,7 +876,7 @@ impl MacSession {
     /// Runs `job` on the file connection, opening it first if need be (off this thread).
     fn file_job(&mut self, job: FileJob) {
         let Some((addr, token)) = self.file_target else {
-            return self.toast("未连接，无法传输文件");
+            return self.toast(uulan_core::i18n::tr("未连接，无法传输文件", "Not connected, cannot transfer files"));
         };
         if let Some((g, link)) = &self.files {
             if *g == self.conn_gen && !link.is_closed() {
@@ -885,10 +908,14 @@ impl MacSession {
             Ok(link) => {
                 link.close();
                 if !jobs.is_empty() {
-                    self.toast("连接已重建，请再操作一次");
+                    self.toast(uulan_core::i18n::tr("连接已重建，请再操作一次", "Connection restored; please try again"));
                 }
             }
-            Err(e) => self.toast(&format!("无法传输文件：{e}")),
+            Err(e) => self.toast(&if uulan_core::i18n::is_en() {
+                format!("Unable to transfer files: {e}")
+            } else {
+                format!("无法传输文件：{e}")
+            }),
         }
     }
 
@@ -896,13 +923,16 @@ impl MacSession {
         match job {
             FileJob::Send(paths) => {
                 if !link.send(paths) {
-                    self.toast("文件传输连接已断开");
+                    self.toast(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected"));
                 }
             }
             FileJob::Paste(paths, key) => match link.paste(paths, key) {
                 PasteStart::Sending | PasteStart::Again => {}
-                PasteStart::Busy => self.toast("这些文件还在传往对方电脑，传完会自动粘贴"),
-                PasteStart::Closed => self.toast("文件传输连接已断开"),
+                PasteStart::Busy => self.toast(uulan_core::i18n::tr(
+                    "这些文件还在传往对方电脑，传完会自动粘贴",
+                    "These files are still sending to the remote PC and will paste when done",
+                )),
+                PasteStart::Closed => self.toast(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected")),
             },
             FileJob::Offer(clip, gen) => {
                 let mut obj = uulan_mobile::clip_json(&clip);
@@ -911,7 +941,7 @@ impl MacSession {
                 unsafe { ls_viewer_offer_files(self.id, j.as_ptr()) };
             }
             FileJob::Pull => {
-                self.toast("正在接收对方复制的文件…");
+                self.toast(uulan_core::i18n::tr("正在接收对方复制的文件…", "Receiving copied files from remote…"));
                 self.viewer_cmd("file_pull");
             }
             FileJob::Browse => self.viewer_cmd("browse_files"),
@@ -923,7 +953,10 @@ impl MacSession {
         if self.file_browse {
             self.file_job(FileJob::Browse);
         } else {
-            self.toast("对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」");
+            self.toast(uulan_core::i18n::tr(
+                "对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」",
+                "Remote uulan is too old to browse files. Update the remote, or copy files there and use \"Receive copied files\".",
+            ));
         }
     }
 
@@ -940,26 +973,32 @@ impl MacSession {
             Some(t) if t > MAC_PASTE_LIMIT => {
                 unsafe { ls_viewer_withdraw_files(self.id) };
                 let size = files::size(t);
-                self.toast(&format!(
-                    "对方复制的{}（{size}）超过直接粘贴上限（1 GB），请用「工具 › 接收对方复制的文件」或「从对方下载…」",
-                    clip.label()
-                ));
+                let label = clip.label();
+                self.toast(&if uulan_core::i18n::is_en() {
+                    format!("Remote copied {label} ({size}), exceeding the direct paste limit (1 GB). Use \"Tools › Receive copied files\" or \"Download from remote…\".")
+                } else {
+                    format!("对方复制的{label}（{size}）超过直接粘贴上限（1 GB），请用「工具 › 接收对方复制的文件」或「从对方下载…」")
+                });
             }
             Some(t) => {
                 if t > (256 << 20) {
                     let size = files::size(t);
-                    self.toast(&format!(
-                        "对方复制了{}（{size}），直接粘贴时将按需传输",
-                        clip.label()
-                    ));
+                    let label = clip.label();
+                    self.toast(&if uulan_core::i18n::is_en() {
+                        format!("Remote copied {label} ({size}); it will transfer on demand when pasted.")
+                    } else {
+                        format!("对方复制了{label}（{size}），直接粘贴时将按需传输")
+                    });
                 }
                 self.file_job(FileJob::Offer(clip, gen));
             }
             None => {
-                self.toast(&format!(
-                    "对方复制了{}（文件较多），直接粘贴时将按需传输",
-                    clip.label()
-                ));
+                let label = clip.label();
+                self.toast(&if uulan_core::i18n::is_en() {
+                    format!("Remote copied {label} (many files); they will transfer on demand when pasted.")
+                } else {
+                    format!("对方复制了{label}（文件较多），直接粘贴时将按需传输")
+                });
                 self.file_job(FileJob::Offer(clip, gen));
             }
         }
@@ -1026,7 +1065,7 @@ impl MacSession {
             }
         }
         if !any {
-            self.toast("没有正在进行的文件传输");
+            self.toast(uulan_core::i18n::tr("没有正在进行的文件传输", "No active file transfers"));
         }
         self.push_transfers();
         if self.transfers_active() != was {
@@ -1057,7 +1096,11 @@ fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
     let id = unsafe { ls_viewer_open(json.as_ptr(), viewer_event, ctx) };
     SESSION_TXS.lock().unwrap().push((id, menu_tx));
     let mut sess = MacSession::new(id, req, own_tx);
-    *ctl.status.lock().unwrap() = format!("正在连接 {}…", sess.req.addr);
+    *ctl.status.lock().unwrap() = if uulan_core::i18n::is_en() {
+        format!("Connecting to {}…", sess.req.addr)
+    } else {
+        format!("正在连接 {}…", sess.req.addr)
+    };
     let mut last_privacy_rev = ctl.privacy_image_rev.load(Relaxed);
     let mut close_sent = false;
     loop {
@@ -1085,7 +1128,14 @@ fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
                         sess.push_ui();
                     }
                 }
-                sess.toast(if c444 { "画面色彩已切换为 4:4:4" } else { "对方编码不支持当前尺寸 4:4:4，已回退为 4:2:0" });
+                sess.toast(if c444 {
+                    uulan_core::i18n::tr("画面色彩已切换为 4:4:4", "Color format switched to 4:4:4")
+                } else {
+                    uulan_core::i18n::tr(
+                        "对方编码不支持当前尺寸 4:4:4，已回退为 4:2:0",
+                        "Remote encoder does not support 4:4:4 at this size; reverted to 4:2:0",
+                    )
+                });
             }
             Ok(v) if v["event"] == "cmd" => {
                 if let Some(cmd) = v["id"].as_u64().and_then(|n| Cmd::from_id(n as u32)) {
@@ -1097,7 +1147,11 @@ fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
                 sess.req.settings.set_keys(if direct { KeyMap::default() } else { KeyMap::DIRECT });
                 save_settings(&mut sess.saved_settings, &sess.req.settings, &ctl);
                 sess.push_ui();
-                sess.toast(if direct { "⌘ 与 Control 已互换" } else { "修饰键已按原样发送" });
+                sess.toast(if direct {
+                    uulan_core::i18n::tr("⌘ 与 Control 已互换", "⌘ and Control swapped")
+                } else {
+                    uulan_core::i18n::tr("修饰键已按原样发送", "Modifier keys sent as-is")
+                });
             }
             Ok(v) if v["event"] == "privacy" => {
                 sess.on_privacy(v["state"].as_u64().unwrap_or(0) as u8, v["note"].as_str().unwrap_or(""));
@@ -1107,7 +1161,10 @@ fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
                     match uulan_ui::set_privacy_image_file(std::path::Path::new(p)) {
                         Ok(()) => {
                             sess.viewer_cmd("sync_privacy_image");
-                            sess.toast("隐私屏图片已更新（开启隐私屏时将在对方电脑显示）");
+                            sess.toast(uulan_core::i18n::tr(
+                                "隐私屏图片已更新（开启隐私屏时将在对方电脑显示）",
+                                "Privacy screen image updated (will show on remote when Privacy Screen is on)",
+                            ));
                             sess.push_ui();
                         }
                         Err(e) => sess.toast(&e),

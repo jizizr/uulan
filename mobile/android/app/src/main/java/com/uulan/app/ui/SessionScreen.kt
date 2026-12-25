@@ -231,7 +231,7 @@ fun SessionScreen(ui: MainUiState, session: ActiveSessionState, engine: SessionE
             else -> {
                 openPanel()
                 backOpenedAt = now
-                engine.showNotice("再返回一次断开连接")
+                engine.showNotice(com.uulan.app.model.L10n.tr("再返回一次断开连接", "Go back again to disconnect"))
             }
         }
     }
@@ -388,7 +388,10 @@ fun SessionScreen(ui: MainUiState, session: ActiveSessionState, engine: SessionE
                             {
                                 panelOpen = false
                                 if (!a.enterSmallWindow(session.streamWidth, session.streamHeight)) {
-                                    engine.showNotice("系统没有允许小窗，请在应用信息里打开“画中画”")
+                                    engine.showNotice(com.uulan.app.model.L10n.tr(
+                                        "系统没有允许小窗，请在应用信息里打开“画中画”",
+                                        "Picture-in-picture is disabled; enable it in app settings",
+                                    ))
                                 }
                             }
                         },
@@ -416,14 +419,14 @@ fun SessionScreen(ui: MainUiState, session: ActiveSessionState, engine: SessionE
             QuickRail(
                 horizontal = !l.wide,
                 buttons = listOf(
-                    RailButton(SessionIcons.Sliders, "操作", active = panelOpen, onClick = use {
+                    RailButton(SessionIcons.Sliders, com.uulan.app.model.L10n.tr("操作", "Controls"), active = panelOpen, onClick = use {
                         if (panelOpen) closePanel() else openPanel()
                     }),
-                    RailButton(SessionIcons.Keyboard, "键盘", enabled = works, onClick = use { openDock(KeyboardTab.Ime) }),
-                    RailButton(SessionIcons.Desktop, "显示桌面", enabled = works, onClick = use {
+                    RailButton(SessionIcons.Keyboard, com.uulan.app.model.L10n.tr("键盘", "Keys"), enabled = works, onClick = use { openDock(KeyboardTab.Ime) }),
+                    RailButton(SessionIcons.Desktop, com.uulan.app.model.L10n.tr("显示桌面", "Desktop"), enabled = works, onClick = use {
                         modifiers.combo(DisplaySwitcher.showDesktopCombo(session.info.hostOs))
                     }),
-                    RailButton(SessionIcons.Windows, "展示所有窗口", enabled = works, onClick = use {
+                    RailButton(SessionIcons.Windows, com.uulan.app.model.L10n.tr("展示所有窗口", "Windows"), enabled = works, onClick = use {
                         modifiers.combo(DisplaySwitcher.allWindowsCombo(session.info.hostOs))
                     }),
                 ),

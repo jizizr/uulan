@@ -30,7 +30,7 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
     /// A download was asked for (its label, e.g. 「照片」等 3 项).
     var onDownload: ((String) -> Void)?
 
-    private static let top = "对方电脑"
+    private static var top: String { UulanL10n.tr("对方电脑", "Remote PC") }
     private static let dates: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy/MM/dd HH:mm"
@@ -44,8 +44,8 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
     private let pathField = NSTextField()
     private let upButton = NSButton()
     private let refreshButton = NSButton()
-    private let downloadButton = NSButton(title: "下载到本机", target: nil, action: nil)
-    private let closeButton = NSButton(title: "关闭", target: nil, action: nil)
+    private let downloadButton = NSButton(title: UulanL10n.tr("下载到本机", "Download"), target: nil, action: nil)
+    private let closeButton = NSButton(title: UulanL10n.tr("关闭", "Close"), target: nil, action: nil)
     private let status = NSTextField(labelWithString: "")
     private let spinner = NSProgressIndicator()
 
@@ -71,7 +71,7 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
         sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 500),
                          styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         super.init()
-        sheet.title = "从「\(hostName)」下载"
+        sheet.title = UulanL10n.tr("从「\(hostName)」下载", "Download from \"\(hostName)\"")
         sheet.contentMinSize = NSSize(width: 540, height: 320)
         build()
     }
@@ -99,25 +99,30 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
     // MARK: layout
 
     private func build() {
-        upButton.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: "上一级")
+        upButton.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: UulanL10n.tr("上一级", "Up"))
         upButton.imagePosition = .imageLeading
-        upButton.title = "上一级"
+        upButton.title = UulanL10n.tr("上一级", "Up")
         upButton.bezelStyle = .rounded
         upButton.target = self
         upButton.action = #selector(goUp)
-        upButton.toolTip = "上一级（⌫ 或 ⌘↑）"
-        refreshButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "刷新")
+        upButton.toolTip = UulanL10n.tr("上一级（⌫ 或 ⌘↑）", "Up (⌫ or ⌘↑)")
+        refreshButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: UulanL10n.tr("刷新", "Refresh"))
         refreshButton.bezelStyle = .rounded
         refreshButton.target = self
         refreshButton.action = #selector(refresh)
-        refreshButton.toolTip = "刷新（⌘R）"
+        refreshButton.toolTip = UulanL10n.tr("刷新（⌘R）", "Refresh (⌘R)")
         pathField.delegate = self
         pathField.lineBreakMode = .byTruncatingHead
         pathField.placeholderString = Self.top
         pathField.cell?.isScrollable = true
         pathField.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        for (id, title, width, right) in [("name", "名称", 380.0, false), ("modified", "修改日期", 150.0, false), ("size", "大小", 100.0, true)] {
+        let cols: [(String, String, Double, Bool)] = [
+            ("name", UulanL10n.tr("名称", "Name"), 380.0, false),
+            ("modified", UulanL10n.tr("修改日期", "Modified"), 150.0, false),
+            ("size", UulanL10n.tr("大小", "Size"), 100.0, true),
+        ]
+        for (id, title, width, right) in cols {
             let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             c.title = title
             c.width = width
@@ -193,7 +198,7 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
         let my = seq
         loading = true
         selectAfter = select
-        setStatus("正在读取…", error: false)
+        setStatus(UulanL10n.tr("正在读取…", "Loading…"), error: false)
         spinner.startAnimation(nil)
         updateControls()
         let vid = viewerId
@@ -231,7 +236,7 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
             return go("")
         } else {
             // The folder shown stays (go elsewhere or try again).
-            setStatus(listing?.error ?? "对方电脑没有回应", error: true)
+            setStatus(listing?.error ?? UulanL10n.tr("对方电脑没有回应", "Remote did not respond"), error: true)
         }
         selectAfter = nil
         pathField.stringValue = dir.isEmpty ? Self.top : dir
@@ -302,7 +307,7 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
 
     private func goTyped() {
         let typed = pathField.stringValue.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-        go(typed == Self.top ? "" : typed)
+        go(typed == Self.top || typed == "对方电脑" || typed == "Remote PC" ? "" : typed)
         sheet.makeFirstResponder(table)
     }
 
@@ -313,8 +318,13 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
               let data = try? JSONSerialization.data(withJSONObject: picked.map(\.path))
         else { return }
         let ok = String(decoding: data, as: UTF8.self).withCString { uulan_files_download(viewerId, $0) }
-        guard ok else { return setStatus("文件传输连接已断开，请关掉再打开一次", error: true) }
-        onDownload?(picked.count == 1 ? "「\(first.name)」" : "「\(first.name)」等 \(picked.count) 项")
+        guard ok else {
+            return setStatus(UulanL10n.tr("文件传输连接已断开，请关掉再打开一次", "File transfer disconnected. Close and reopen this window."), error: true)
+        }
+        let label = picked.count == 1
+            ? UulanL10n.tr("「\(first.name)」", "\"\(first.name)\"")
+            : UulanL10n.tr("「\(first.name)」等 \(picked.count) 项", "\"\(first.name)\" and \(picked.count - 1) more")
+        onDownload?(label)
         close()
     }
 
@@ -332,12 +342,19 @@ final class RemoteFilesSheet: NSObject, NSTableViewDataSource, NSTableViewDelega
         upButton.isEnabled = !loading && parent != nil
         guard !loading, !failed else { return }
         if picked.isEmpty {
-            setStatus("\(entries.count) 项", error: false)
+            setStatus(UulanL10n.tr("\(entries.count) 项", "\(entries.count) items"), error: false)
         } else if picked.allSatisfy({ !$0.isFolder }) {
             let bytes = picked.reduce(UInt64(0)) { $0 + $1.size }
-            setStatus("\(entries.count) 项，已选 \(picked.count) 项（\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))）", error: false)
+            let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+            setStatus(UulanL10n.tr(
+                "\(entries.count) 项，已选 \(picked.count) 项（\(sizeStr)）",
+                "\(entries.count) items, \(picked.count) selected (\(sizeStr))"
+            ), error: false)
         } else {
-            setStatus("\(entries.count) 项，已选 \(picked.count) 项", error: false)
+            setStatus(UulanL10n.tr(
+                "\(entries.count) 项，已选 \(picked.count) 项",
+                "\(entries.count) items, \(picked.count) selected"
+            ), error: false)
         }
     }
 

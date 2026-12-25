@@ -63,8 +63,16 @@ class ModelsSerializationTest {
         // 不知道对方屏幕多大：可能是 4K，用 HEVC；限制到 2K 时不用。
         assertTrue(StreamSettings().useHevc(0, 0, hevcAvailable = true))
         assertFalse(StreamSettings(maxResolution = Resolution.R1440).useHevc(0, 0, hevcAvailable = true))
+        L10n.setLanguage(AppLanguage.Zh)
         assertEquals("超清（约 149 Mbit/s）", StreamSettings().qualityLabel(Quality.Ultra, 3840, 2160))
         assertEquals("超清", StreamSettings().qualityLabel(Quality.Ultra))
+        L10n.setLanguage(AppLanguage.En)
+        assertEquals("Ultra (~149 Mbit/s)", StreamSettings().qualityLabel(Quality.Ultra, 3840, 2160))
+        assertEquals("Ultra", StreamSettings().qualityLabel(Quality.Ultra))
+        assertEquals(AppLanguage.System, UiConfig.fromJson(JSONObject("{}")).language)
+        val uiJson = UiConfig(appearance = Appearance.Dark, language = AppLanguage.En).toJson()
+        assertEquals(AppLanguage.En, UiConfig.fromJson(uiJson).language)
+        L10n.setLanguage(AppLanguage.System)
     }
 
     @Test

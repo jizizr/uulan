@@ -13,15 +13,21 @@ enum TouchInputMode: String, CaseIterable, Codable, Identifiable {
 
     var label: String {
         switch self {
-        case .directTouch: return "屏幕触控"
-        case .trackpad: return "鼠标指针"
+        case .directTouch: return UulanL10n.tr("屏幕触控", "Direct Touch")
+        case .trackpad: return UulanL10n.tr("鼠标指针", "Trackpad")
         }
     }
 
     var description: String {
         switch self {
-        case .directTouch: return "点哪里就是哪里：轻点左键，长按右键，按住拖动，双指滑动滚动"
-        case .trackpad: return "屏幕当触控板：单指移动指针，轻点左键，双指轻点右键，长按后拖动，双指滑动滚动"
+        case .directTouch: return UulanL10n.tr(
+            "点哪里就是哪里：轻点左键，长按右键，按住拖动，双指滑动滚动",
+            "Tap to click, long-press to right-click, drag to move, two fingers to scroll"
+        )
+        case .trackpad: return UulanL10n.tr(
+            "屏幕当触控板：单指移动指针，轻点左键，双指轻点右键，长按后拖动，双指滑动滚动",
+            "Drag to move cursor, tap to click, two-finger tap to right-click, two-finger drag to scroll"
+        )
         }
     }
 }
@@ -36,9 +42,9 @@ enum ToolbarHiding: String, CaseIterable, Codable, Identifiable {
 
     var label: String {
         switch self {
-        case .never: return "始终显示"
-        case .inGameMode: return "游戏模式时隐藏"
-        case .always: return "一直收起"
+        case .never: return UulanL10n.tr("始终显示", "Always visible")
+        case .inGameMode: return UulanL10n.tr("游戏模式时隐藏", "Hide in Game Mode")
+        case .always: return UulanL10n.tr("一直收起", "Auto-hide")
         }
     }
 }
@@ -52,9 +58,9 @@ enum AppAppearance: String, CaseIterable, Codable, Identifiable {
 
     var label: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return UulanL10n.tr("跟随系统", "System")
+        case .light: return UulanL10n.tr("浅色", "Light")
+        case .dark: return UulanL10n.tr("深色", "Dark")
         }
     }
 
@@ -63,6 +69,30 @@ enum AppAppearance: String, CaseIterable, Codable, Identifiable {
         case .system: return nil
         case .light: return .light
         case .dark: return .dark
+        }
+    }
+}
+
+enum AppLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
+    case system = "System"
+    case zh = "Zh"
+    case en = "En"
+
+    var id: String { rawValue }
+
+    var code: UInt8 {
+        switch self {
+        case .system: return 0
+        case .zh: return 1
+        case .en: return 2
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .system: return UulanL10n.tr("跟随系统", "System")
+        case .zh: return "简体中文"
+        case .en: return "English"
         }
     }
 }
@@ -129,19 +159,19 @@ enum ConnectionPreset: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .officeSmooth: return "省流"
-        case .balanced120: return "高帧日常"
-        case .gaming144: return "最高帧率"
-        case .crispText444: return hevc444Supported() ? "4:4:4 清晰文字" : "原画 90fps"
+        case .officeSmooth: return UulanL10n.tr("省流", "Data Saver")
+        case .balanced120: return UulanL10n.tr("高帧日常", "Balanced 120")
+        case .gaming144: return UulanL10n.tr("最高帧率", "Max FPS")
+        case .crispText444: return hevc444Supported() ? UulanL10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text") : UulanL10n.tr("原画 90fps", "Original 90fps")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .officeSmooth: return "60 fps · 流畅 · 自动编码"
-        case .balanced120: return "120 fps · 超清 · 自动编码"
-        case .gaming144: return "144 fps · 原画 · 自动编码"
-        case .crispText444: return hevc444Supported() ? "90 fps · 原画 · HEVC 4:4:4" : "90 fps · 原画 · 自动编码"
+        case .officeSmooth: return UulanL10n.tr("60 fps · 流畅 · 自动编码", "60 fps · Smooth · Auto")
+        case .balanced120: return UulanL10n.tr("120 fps · 超清 · 自动编码", "120 fps · Ultra · Auto")
+        case .gaming144: return UulanL10n.tr("144 fps · 原画 · 自动编码", "144 fps · Original · Auto")
+        case .crispText444: return hevc444Supported() ? UulanL10n.tr("90 fps · 原画 · HEVC 4:4:4", "90 fps · Original · HEVC 4:4:4") : UulanL10n.tr("90 fps · 原画 · 自动编码", "90 fps · Original · Auto")
         }
     }
 
@@ -184,6 +214,7 @@ final class AppState: ObservableObject {
     @Published var isConnecting = false
     @Published var connectError: String?
     @Published var activeSession: SessionViewModel?
+    @Published var languageRevision: Int = 0
     /// 检查更新（自己是 ObservableObject：看它的界面直接观察它）。
     let updates = UpdateChecker()
 
@@ -193,7 +224,12 @@ final class AppState: ObservableObject {
 
     init() {
         MobileBridge.initialize()
+        let sysIsEn = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") != true
+        MobileBridge.setSystemLang(sysIsEn)
         var loaded = MobileBridge.loadConfig()
+        let lang = AppLanguage(rawValue: loaded.ui.language) ?? .system
+        UulanL10n.setPreference(lang.code)
+        MobileBridge.setLanguage(lang.code)
         var changed = false
         if !hevcDecodeSupported() && loaded.settings.codec == UulanCodecPref.hevc.rawValue {
             loaded.settings.codec = UulanCodecPref.auto.rawValue
@@ -234,6 +270,17 @@ final class AppState: ObservableObject {
         get { AppAppearance(rawValue: config.ui.appearance) ?? .system }
         set {
             config.ui.appearance = newValue.rawValue
+            MobileBridge.saveConfig(config)
+        }
+    }
+
+    var language: AppLanguage {
+        get { AppLanguage(rawValue: config.ui.language) ?? .system }
+        set {
+            config.ui.language = newValue.rawValue
+            UulanL10n.setPreference(newValue.code)
+            MobileBridge.setLanguage(newValue.code)
+            languageRevision &+= 1
             MobileBridge.saveConfig(config)
         }
     }
@@ -321,11 +368,11 @@ final class AppState: ObservableObject {
         overrideSettings: UulanConnectionSettings? = nil
     ) {
         guard let parsed = Self.parseAddress(rawAddress) else {
-            connectError = "请输入有效的 IP 地址或 IP:端口"
+            connectError = UulanL10n.tr("请输入有效的 IP 地址或 IP:端口", "Enter a valid IP address or IP:port")
             return
         }
         guard !password.isEmpty else {
-            connectError = "请输入连接密码"
+            connectError = UulanL10n.tr("请输入连接密码", "Enter the password")
             return
         }
         connectError = nil

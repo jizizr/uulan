@@ -1,0 +1,2 @@
+"NSAudioCaptureUsageDescription" = "uulan captures this Mac's system audio while connected so it can play on the viewer.";
+"NSLocalNetworkUsageDescription" = "uulan uses the local network to discover, connect to, and accept connections from other computers.";

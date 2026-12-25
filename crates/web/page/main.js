@@ -6,6 +6,7 @@ import { Bar, drawStats, Fab } from './bar.js';
 import { $, el, icon, toast } from './dom.js';
 import { Browser, drawTransfers, dropped, picked, save, shrink } from './files.js';
 import { Home, store, theme } from './home.js';
+import { applyDom, isEn, langCode, tr } from './i18n.js';
 import { Keyboard, Mouse } from './input.js';
 import { Layout, u16 } from './layout.js';
 import * as menu from './menu.js';
@@ -162,7 +163,8 @@ function showStats() {
   box.style.setProperty('--picture', `${layout.shown().x}px`);
   if (!beside) return void (box.textContent = stats.short);
   const value = (name) => stats.rows.find(([k]) => k === name)?.[1];
-  box.replaceChildren(...['帧率', '延迟', '码率'].map(value).filter(Boolean).map((v) => el('div', {}, v)));
+  const keys = isEn() ? ['FPS', 'Latency', 'Bitrate'] : ['帧率', '延迟', '码率'];
+  box.replaceChildren(...keys.map(value).filter(Boolean).map((v) => el('div', {}, v)));
 }
 
 /** On a phone: which of its controls are out, and what they leave for the picture. */
@@ -320,7 +322,7 @@ const panel = new Panel({
   release: () => {
     keyboard.release();
     soft.lift();
-    toast('已释放所有按键');
+    toast(tr('已释放所有按键', 'All keys released'));
   },
   buzzes,
   get fullscreen() { return iphone ? null : () => fullscreen(); },
@@ -364,7 +366,7 @@ function watch(on) {
     keyboard.release();
   }
   rail.draw(ui, on);
-  toast(on ? '仅观看：触摸只移动和缩放画面' : '已恢复控制');
+  toast(on ? tr('仅观看：触摸只移动和缩放画面', 'View only: touch pans and zooms only') : tr('已恢复控制', 'Control restored'));
   drawPointer();
   arrange();
 }
@@ -389,9 +391,9 @@ function hotkey(letter) {
 }
 
 function fullscreen(on = !document.fullscreenElement) {
-  if (iphone) return toast('iPhone 的浏览器不让网页全屏。点「分享」→「添加到主屏幕」，从主屏幕打开就是全屏的', null, 7000);
+  if (iphone) return toast(tr('iPhone 的浏览器不让网页全屏。点「分享」→「添加到主屏幕」，从主屏幕打开就是全屏的', 'Safari on iPhone cannot enter web fullscreen. Tap Share → Add to Home Screen for fullscreen.'), null, 7000);
   if (!on) return void document.exitFullscreen?.();
-  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch((e) => toast(`没能进入全屏：${e.message}`));
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch((e) => toast(tr(`没能进入全屏：${e.message}`, `Fullscreen failed: ${e.message}`)));
 }
 /** A phone's screen turned whatever way it is held: only in fullscreen, and not on iPhones. */
 const turns = coarse && !iphone && !!screen.orientation?.lock;
@@ -405,7 +407,7 @@ async function turn(on) {
       if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
       await screen.orientation.lock('landscape');
     } catch (e) {
-      return toast('这个浏览器不让网页转动屏幕');
+      return toast(tr('这个浏览器不让网页转动屏幕', 'This browser does not allow screen rotation lock'));
     }
   }
   turned = on;
@@ -441,7 +443,7 @@ async function lock() {
     // The mouse's own counts, where the browser can.
     await stage.requestPointerLock({ unadjustedMovement: true });
   } catch (e) {
-    if (e.name !== 'NotSupportedError') return toast('浏览器没有锁定鼠标：点一下画面再试');
+    if (e.name !== 'NotSupportedError') return toast(tr('浏览器没有锁定鼠标：点一下画面再试', 'Pointer lock declined: click the screen and try again'));
     await stage.requestPointerLock();
   }
 }
@@ -510,12 +512,12 @@ function paste(data) {
 async function pasteHere() {
   try {
     const text = await navigator.clipboard.readText();
-    if (!text) return toast('剪贴板里没有文字');
+    if (!text) return toast(tr('剪贴板里没有文字', 'Clipboard has no text'));
     lastText = text;
     ask({ do: 'clipboard', text });
     ask({ do: 'combo', keys: session.os === 0 ? [0xe05b, 0x2f] : [0x1d, 0x2f] });
   } catch {
-    toast('浏览器没有让网页读取剪贴板');
+    toast(tr('浏览器没有让网页读取剪贴板', 'Browser blocked clipboard read access'));
   }
 }
 
@@ -545,7 +547,7 @@ $('pick-picture').onchange = async (e) => {
     store.set('privacy', btoa(Array.from(data, (b) => String.fromCharCode(b)).join('')));
     send({ op: 'privacy_image', data });
   } catch {
-    toast('这不是浏览器能打开的图片');
+    toast(tr('这不是浏览器能打开的图片', 'Unsupported image format'));
   }
   drawSettings();
 };
@@ -592,10 +594,28 @@ const home = new Home({
   buzzes,
   pickPrivacy: () => $('pick-picture').click(),
   clearPrivacy,
+  setLang: (code) => {
+    send({ op: 'set_lang', code });
+    rail.relabel();
+    buildAbout();
+  },
 });
 
+let openedInfo = null;
 /** What this browser can do: [name, value, why]. */
 let about = [];
+function buildAbout() {
+  if (!openedInfo) return;
+  const e = openedInfo;
+  const where = { gpu: tr('显卡解码', 'Hardware'), cpu: tr('处理器解码', 'Software') }[e.decode.h264];
+  decoder = tr(
+    `${where ?? '不能解码'}，${can.regions ? `${e.way === 'gpu' ? 'WebGPU' : 'WebGL'} 合成局部更新` : '不支持局部更新'}`,
+    `${where ?? 'Unsupported'}, ${can.regions ? `${e.way === 'gpu' ? 'WebGPU' : 'WebGL'} regions` : 'no region updates'}`,
+  );
+  const by = (codec) => ({ gpu: tr('显卡解码', 'Hardware'), cpu: tr('处理器解码', 'Software') })[e.decode[codec]] ?? tr('不支持', 'Unsupported');
+  about = [['H.264', by('h264')], ['HEVC', by('hevc')], [tr('局部更新', 'Region updates'), can.regions ? tr('可用', 'Available') : tr('不可用', 'Unavailable'), can.regions ? null : e.why]];
+  if (options?.version) about.push([tr('版本', 'Version'), options.version]);
+}
 const drawSettings = () => options && home.drawSettings(can, options.stream, about);
 
 /** The screen stays on during a session, if it is to. */
@@ -631,7 +651,7 @@ function connect(device, password, keep) {
   else if (coarse && !iphone) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   chrome();
   resized();
-  curtain(`正在连接 ${device.name}…`);
+  curtain(tr(`正在连接 ${device.name}…`, `Connecting to ${device.name}…`));
   history.pushState({ session: true }, '');
   const k = devicePixelRatio, v = viewport();
   send({ op: 'start', v: {
@@ -675,11 +695,11 @@ function over(why) {
   $('home').hidden = false;
   dark(false);
   chrome();
-  document.title = 'uulan 网页控制';
+  document.title = tr('uulan 网页控制', 'uulan Web Viewer');
   if (history.state?.session) history.back();
   if (!why) return;
-  if (!s.up && /密码/.test(why)) home.ask({ ...s.device, password: undefined }, why);
-  else home.trouble(`${s.device.name}：${why}`);
+  if (!s.up && /密码|password/i.test(why)) home.ask({ ...s.device, password: undefined }, why);
+  else home.trouble(`${s.device.name}: ${why}`);
 }
 
 // The phone's back gesture would leave the page.
@@ -707,12 +727,10 @@ addEventListener('online', () => ask({ do: 'retry' }));
 const events = {
   opened(e) {
     can = e.can;
-    const where = { gpu: '显卡解码', cpu: '处理器解码' }[e.decode.h264];
-    decoder = `${where ?? '不能解码'}，${can.regions ? `${e.way === 'gpu' ? 'WebGPU' : 'WebGL'} 合成局部更新` : '不支持局部更新'}`;
-    const by = (codec) => ({ gpu: '显卡解码', cpu: '处理器解码' })[e.decode[codec]] ?? '不支持';
-    about = [['H.264', by('h264')], ['HEVC', by('hevc')], ['局部更新', can.regions ? '可用' : '不可用', can.regions ? null : e.why]];
+    openedInfo = e;
+    buildAbout();
     console.log(`pictures: ${e.way}, ${e.why}`);
-    if (!e.decode.h264) home.trouble('这个浏览器不能解码视频（没有 WebCodecs）。请用新版的 Chrome、Edge、Safari 16.4 以上或 Firefox 130 以上打开。');
+    if (!e.decode.h264) home.trouble(tr('这个浏览器不能解码视频（没有 WebCodecs）。请用新版的 Chrome、Edge、Safari 16.4 以上或 Firefox 130 以上打开。', 'This browser lacks WebCodecs video decoding. Use Chrome, Edge, Safari 16.4+, or Firefox 130+.'));
     const p = store.get('privacy');
     if (p) send({ op: 'privacy_image', data: Uint8Array.from(atob(p), (c) => c.charCodeAt(0)) });
   },
@@ -720,10 +738,10 @@ const events = {
     options = e;
     settings = { ...e.settings, ...settings };
     keyboard.s.codes = soft.s.codes = e.keys;
-    about.push(['版本', e.version]);
+    buildAbout();
     drawSettings();
   },
-  broken: (e) => home.trouble(`网页出错了：${e.why}`),
+  broken: (e) => home.trouble(tr(`网页出错了：${e.why}`, `Web error: ${e.why}`)),
   way: (e) => console.log(`connected over ${e.how}`),
   connected(e) {
     if (!session) return;
@@ -743,7 +761,9 @@ const events = {
       back();
       if (coarse && !store.get('greeted')) {
         store.set('greeted', true);
-        toast(prefs.mode === 'direct' ? '点哪里就是哪里，双指捏合放大。画质、触控方式等都在「操作」里' : '滑动移动指针，轻点单击，双指轻点右键、滑动滚动。其他都在「操作」里', null, 7000);
+        toast(prefs.mode === 'direct'
+          ? tr('点哪里就是哪里，双指捏合放大。画质、触控方式等都在「操作」里', 'Tap directly and pinch to zoom. Open Controls for quality and touch options.')
+          : tr('滑动移动指针，轻点单击，双指轻点右键、滑动滚动。其他都在「操作」里', 'Slide to move pointer, tap to click, two fingers to right-click/scroll. Open Controls for more.'), null, 7000);
       }
     }
     fromClipboard(false);
@@ -767,7 +787,7 @@ const events = {
     drawSettings();
   },
   toast: (e) => toast(e.text),
-  reconnecting: (e) => curtain(`${e.text}\n正在重新连接…`),
+  reconnecting: (e) => curtain(tr(`${e.text}\n正在重新连接…`, `${e.text}\nReconnecting…`)),
   closed: (e) => over(e.text),
   cursor_shape(e) {
     const image = el('canvas', { width: e.w, height: e.h });
@@ -783,11 +803,11 @@ const events = {
   },
   clipboard: (e) => toClipboard(e.text),
   clip: (e) => navigator.clipboard.write([new ClipboardItem({ 'image/png': e.blob })]).catch(() => {
-    toast('对方复制了一张图片', { label: '放进剪贴板', run: () => navigator.clipboard.write([new ClipboardItem({ 'image/png': e.blob })]).catch(() => toast('浏览器没有让网页写剪贴板')) });
+    toast(tr('对方复制了一张图片', 'Remote copied an image'), { label: tr('放进剪贴板', 'Copy to clipboard'), run: () => navigator.clipboard.write([new ClipboardItem({ 'image/png': e.blob })]).catch(() => toast(tr('浏览器没有让网页写剪贴板', 'Browser blocked clipboard write access'))) });
   }),
   host_files(e) {
     session?.offer?.remove();
-    if (session && e.label) session.offer = toast(e.label, { label: '下载', run: () => ask({ do: 'pull' }) });
+    if (session && e.label) session.offer = toast(e.label, { label: tr('下载', 'Download'), run: () => ask({ do: 'pull' }) });
   },
   game: (e) => setGame(e.on),
   fullscreen: (e) => fullscreen(e.on),
@@ -809,14 +829,15 @@ const events = {
   },
 };
 engine.onmessage = ({ data }) => events[data.event]?.(data);
-engine.onerror = (e) => home.trouble(`网页出错了：${e.message}`);
+engine.onerror = (e) => home.trouble(tr(`网页出错了：${e.message}`, `Web error: ${e.message}`));
 
+applyDom();
 theme();
 if (!isSecureContext) {
-  home.trouble('要用 https:// 打开这个网页，浏览器才允许它解码视频。');
+  home.trouble(tr('要用 https:// 打开这个网页，浏览器才允许它解码视频。', 'Open this page over https:// so the browser allows video decoding.'));
 } else {
   const canvas = screenEl.transferControlToOffscreen();
   // `?draw=planes`, `?draw=rgb`: as on browsers that can't do better, to test it.
-  send({ op: 'open', canvas, draw: new URLSearchParams(location.search).get('draw') }, [canvas]);
+  send({ op: 'open', canvas, draw: new URLSearchParams(location.search).get('draw'), lang: langCode() }, [canvas]);
 }
-home.start().catch(() => home.trouble('连不上提供这个网页的电脑。'));
+home.start().catch(() => home.trouble(tr('连不上提供这个网页的电脑。', 'Cannot reach the computer serving this page.')));

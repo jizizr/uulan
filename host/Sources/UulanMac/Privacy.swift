@@ -207,7 +207,7 @@ final class PrivacyScreen {
             }()
             place(hint, in: content, y: 18)
         } else {
-            let main = label("此 Mac 正在被远程操作（uulan 隐私屏）", size: 22, white: 0.32)
+            let main = label(UulanL10n.tr("此 Mac 正在被远程操作（uulan 隐私屏）", "This Mac is being remotely controlled (uulan Privacy Screen)"), size: 22, white: 0.32)
             let mid = (content.bounds.height - main.frame.height) / 2
             place(main, in: content, y: mid)
             place(label(Self.hint, size: 13, white: 0.24), in: content, y: mid - 32)
@@ -258,7 +258,10 @@ final class PrivacyScreen {
         return w
     }
 
-    static let hint = "在这台 Mac 上按 ⌃⌥P（Control+Option+P）可以关掉隐私屏"
+    static var hint: String { UulanL10n.tr(
+        "在这台 Mac 上按 ⌃⌥P（Control+Option+P）可以关掉隐私屏",
+        "Press ⌃⌥P (Control+Option+P) on this Mac to turn off Privacy Screen"
+    ) }
 
     private func label(_ text: String, size: CGFloat, white: CGFloat) -> NSTextField {
         let l = NSTextField(labelWithString: text)

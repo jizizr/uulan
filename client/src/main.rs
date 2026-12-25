@@ -407,6 +407,7 @@ fn platform() -> uulan_ui::Platform {
         run_session: Arc::new(run_session),
         host,
         session_command: None,
+        set_language: None,
         diagnostics: Arc::new(diagnostics),
     }
 }
@@ -451,9 +452,16 @@ fn service_command(args: &[String]) -> Option<Result<()>> {
         }
         "--launch-unelevated" => setup::launch_unelevated(&args[1..]),
         "--install-service" => service::install().map(|()| {
-            setup::log_line(false, &format!("uulan 系统服务已安装并启动：{}", service::installed_exe().display()));
+            let msg = if uulan_core::i18n::is_en() {
+                format!("uulan system service installed and started: {}", service::installed_exe().display())
+            } else {
+                format!("uulan 系统服务已安装并启动：{}", service::installed_exe().display())
+            };
+            setup::log_line(false, &msg);
         }),
-        "--uninstall-service" => service::uninstall().map(|()| setup::log_line(false, "uulan 系统服务已卸载")),
+        "--uninstall-service" => service::uninstall().map(|()| {
+            setup::log_line(false, uulan_core::i18n::tr("uulan 系统服务已卸载", "uulan system service uninstalled"));
+        }),
         "--set-autostart" => autostart::set_machine(args.get(1).is_some_and(|a| a == "on")),
         "--service" => service::run_service(),
         "--system-host" => service::run_system_host(),

@@ -236,6 +236,31 @@ const ESC: u16 = 0x01;
 const TAB: u16 = 0x0F;
 const SPACE: u16 = 0x39;
 
+impl Combo {
+    pub fn display_label(&self) -> &'static str {
+        match self.scancodes {
+            &[WIN, ALT, ESC] => crate::i18n::tr("强制退出应用", "Force Quit App"),
+            &[WIN, SPACE] => crate::i18n::tr("Spotlight 搜索", "Spotlight Search"),
+            &[WIN, TAB] => crate::i18n::tr("切换应用", "Switch App"),
+            &[CTRL, 0xE048] => crate::i18n::tr("调度中心", "Mission Control"),
+            &[WIN, SHIFT, 0x06] => crate::i18n::tr("截屏 / 录屏", "Screenshot / Record"),
+            &[CTRL, SPACE] => crate::i18n::tr("切换输入法", "Switch Input Source"),
+            &[WIN, 0x11] => crate::i18n::tr("关闭窗口", "Close Window"),
+            &[WIN, 0x10] => crate::i18n::tr("退出应用", "Quit App"),
+            &[CTRL, WIN, 0x10] => crate::i18n::tr("锁定屏幕", "Lock Screen"),
+            &[WIN] => crate::i18n::tr("开始菜单", "Start Menu"),
+            &[ALT, TAB] => crate::i18n::tr("切换窗口", "Switch Window"),
+            &[WIN, 0x20] => crate::i18n::tr("显示桌面", "Show Desktop"),
+            &[CTRL, SHIFT, ESC] => crate::i18n::tr("任务管理器", "Task Manager"),
+            &[WIN, 0x12] => crate::i18n::tr("文件资源管理器", "File Explorer"),
+            &[WIN, 0x13] => crate::i18n::tr("运行", "Run"),
+            &[WIN, SHIFT, 0x1F] => crate::i18n::tr("截图", "Snip & Sketch"),
+            &[ALT, 0x3E] => crate::i18n::tr("关闭窗口", "Close Window"),
+            _ => self.label,
+        }
+    }
+}
+
 /// Combos a viewer can't type (the local system takes them) or that are hard to reach.
 const MAC_COMBOS: &[Combo] = &[
     Combo { label: "强制退出应用", keys: "⌘⌥Esc", scancodes: &[WIN, ALT, ESC] },
@@ -514,12 +539,25 @@ pub enum MenuKind {
     Tools,
 }
 
+fn combo_label_for(host_os: u8, c: &Combo) -> &'static str {
+    if host_os == OS_WINDOWS && c.scancodes == [WIN, TAB] {
+        return crate::i18n::tr("任务视图", "Task View");
+    }
+    if host_os == OS_WINDOWS && c.scancodes == [WIN, SPACE] {
+        return crate::i18n::tr("切换输入法", "Switch Input Language");
+    }
+    c.display_label()
+}
+
 /// 显示屏: which one, a virtual one, and how large it is sent.
 fn display_items(st: &State) -> Vec<Entry> {
+    let tr = crate::i18n::tr;
+    let en = crate::i18n::is_en();
     let mut out = Vec::new();
     if let Some(i) = st.stream.filter(|i| i.displays.len() > 1) {
         for (k, d) in i.displays.iter().enumerate() {
-            let label = format!("{}  {}×{}{}", d.name, d.width, d.height, if d.main { "（主）" } else { "" });
+            let main_suffix = if d.main { tr("（主）", " (Main)") } else { "" };
+            let label = format!("{}  {}×{}{main_suffix}", d.name, d.width, d.height);
             out.push(Entry::cmd(label, Cmd::Display(k), d.id == i.display_id));
         }
         out.push(Entry::Separator);
@@ -528,29 +566,35 @@ fn display_items(st: &State) -> Vec<Entry> {
     if st.stream.is_some_and(|i| i.caps & proto::CAP_SUPER_SCREEN != 0) {
         let on = |size| st.privacy.dark() && st.privacy.screen == Some(size);
         let items = super_screens(st.host_os()).map(|(k, name, size)| Entry::cmd(name, Cmd::SuperScreen(k), on(size))).collect();
-        out.push(Entry::Sub { label: "超级屏".into(), icon: None, items });
+        out.push(Entry::Sub { label: tr("超级屏", "Super Screen").into(), icon: None, items });
     }
     // For a host whose GPU can't keep up. Not an everyday choice.
     let items = Resolution::ALL
         .iter()
         .map(|r| {
-            let label = if *r == Resolution::Native { "不限制（对方屏幕的原尺寸）" } else { r.label() };
+            let label = if *r == Resolution::Native {
+                if en { "No limit (native resolution)" } else { "不限制（对方屏幕的原尺寸）" }
+            } else {
+                r.label()
+            };
             Entry::cmd(label, Cmd::Resolution(*r), !st.resolution_overridden && st.settings.max_resolution == *r)
         })
         .collect();
-    out.push(Entry::Sub { label: "传输分辨率上限".into(), icon: None, items });
+    out.push(Entry::Sub { label: tr("传输分辨率上限", "Max Resolution").into(), icon: None, items });
     out
 }
 
-/// "显示屏 1 (DELL U2723QE)", as on the display's tab.
+/// "Display 1 (DELL U2723QE)", as on the display's tab.
 fn display_label(st: &State) -> String {
     if let Some(tab) = display_tabs(st).into_iter().find(|t| t.current) {
         return tab.label;
     }
-    "显示屏".into()
+    crate::i18n::tr("显示屏", "Display").into()
 }
 
 fn quality_items(st: &State) -> Vec<Entry> {
+    let tr = crate::i18n::tr;
+    let en = crate::i18n::is_en();
     let s = st.settings;
     // What each takes on the screen shown, at its full size.
     let native = st.stream.and_then(|i| i.displays.iter().find(|d| d.id == i.display_id)).map(|d| (d.width as u32, d.height as u32));
@@ -558,8 +602,13 @@ fn quality_items(st: &State) -> Vec<Entry> {
         .iter()
         .map(|q| {
             let label = if *q == Quality::Custom {
-                let place = if matches!(st.viewer, Viewer::Web { .. }) { "设置页" } else { "主窗口「设备」页" };
-                format!("自定义（{} Mbit/s，在{place}修改）", s.custom_mbps)
+                if en {
+                    let place = if matches!(st.viewer, Viewer::Web { .. }) { "Settings" } else { "Devices tab" };
+                    format!("Custom ({} Mbit/s, edit in {place})", s.custom_mbps)
+                } else {
+                    let place = if matches!(st.viewer, Viewer::Web { .. }) { "设置页" } else { "主窗口「设备」页" };
+                    format!("自定义（{} Mbit/s，在{place}修改）", s.custom_mbps)
+                }
             } else {
                 s.quality_label(*q, native)
             };
@@ -567,7 +616,10 @@ fn quality_items(st: &State) -> Vec<Entry> {
         })
         .collect();
     out.push(Entry::Separator);
-    out.extend(FPS_CHOICES.iter().rev().map(|f| Entry::cmd(format!("{f} 帧"), Cmd::Fps(*f), s.fps == *f)));
+    out.extend(FPS_CHOICES.iter().rev().map(|f| {
+        let lbl = if en { format!("{f} fps") } else { format!("{f} 帧") };
+        Entry::cmd(lbl, Cmd::Fps(*f), s.fps == *f)
+    }));
     out.push(Entry::Separator);
     let items = CodecPref::ALL
         .iter()
@@ -575,9 +627,9 @@ fn quality_items(st: &State) -> Vec<Entry> {
             let e = Entry::cmd(c.label(), Cmd::Codec(*c), s.codec == *c);
             if *c == CodecPref::Hevc && !st.hevc_available {
                 let note = match st.viewer {
-                    Viewer::Windows => "（显卡不支持 HEVC 解码）",
-                    Viewer::Mac => "（这台 Mac 不能硬件解码）",
-                    Viewer::Web { .. } => "（这个浏览器不能解码 HEVC）",
+                    Viewer::Windows => tr("（显卡不支持 HEVC 解码）", " (GPU cannot decode HEVC)"),
+                    Viewer::Mac => tr("（这台 Mac 不能硬件解码）", " (unsupported on this Mac)"),
+                    Viewer::Web { .. } => tr("（这个浏览器不能解码 HEVC）", " (browser cannot decode HEVC)"),
                 };
                 Entry::cmd(format!("{}{note}", c.label()), Cmd::Codec(*c), s.codec == *c).disabled()
             } else {
@@ -585,32 +637,37 @@ fn quality_items(st: &State) -> Vec<Entry> {
             }
         })
         .collect();
-    out.push(Entry::Sub { label: "编码".into(), icon: None, items });
+    out.push(Entry::Sub { label: tr("编码", "Codec").into(), icon: None, items });
     out.push(chroma_444_entry(st));
     out.push(regions_entry(st));
     out.push(Entry::Separator);
-    out.push(Entry::cmd("刷新画面", Cmd::Refresh, false));
+    out.push(Entry::cmd(tr("刷新画面", "Refresh Screen"), Cmd::Refresh, false));
     out
 }
 
 /// Empty for a host that has none of it.
 fn security_items(st: &State) -> Vec<Entry> {
+    let tr = crate::i18n::tr;
     let mut out = Vec::new();
     if st.can(proto::CAP_PRIVACY_COVER) {
-        out.push(Entry::cmd("隐私屏（对方显示器盖住）", Cmd::Privacy, st.privacy.cover()));
+        out.push(Entry::cmd(tr("隐私屏（对方显示器盖住）", "Privacy Screen (cover remote display)"), Cmd::Privacy, st.privacy.cover()));
     }
     if st.can(proto::CAP_PRIVACY_DISPLAYS_OFF) {
-        out.push(Entry::cmd("熄屏（对方显示器不出画面）", Cmd::DisplayOff, st.privacy.dark()));
+        out.push(Entry::cmd(tr("熄屏（对方显示器不出画面）", "Display Off (turn off remote display)"), Cmd::DisplayOff, st.privacy.dark()));
     }
     if st.can(proto::CAP_PRIVACY_IMAGE) {
         let has = crate::config::has_privacy_image();
         out.push(Entry::Separator);
         out.push(Entry::Sub {
-            label: "隐私屏图片".into(),
+            label: tr("隐私屏图片", "Privacy Screen Image").into(),
             icon: None,
             items: vec![
-                Entry::cmd(if has { "更换图片…" } else { "选择图片…" }, Cmd::PickPrivacyImage, false),
-                Entry::cmd("恢复黑屏", Cmd::ClearPrivacyImage, false).enabled_if(has),
+                Entry::cmd(
+                    if has { tr("更换图片…", "Change Image…") } else { tr("选择图片…", "Choose Image…") },
+                    Cmd::PickPrivacyImage,
+                    false,
+                ),
+                Entry::cmd(tr("恢复黑屏", "Reset to Black"), Cmd::ClearPrivacyImage, false).enabled_if(has),
             ],
         });
     }
@@ -618,23 +675,25 @@ fn security_items(st: &State) -> Vec<Entry> {
 }
 
 fn combo_items(st: &State) -> Vec<Entry> {
-    let mac_host = st.host_os() == OS_MAC;
-    combos(st.host_os())
+    let host_os = st.host_os();
+    let mac_host = host_os == OS_MAC;
+    combos(host_os)
         .iter()
         .enumerate()
         .map(|(k, c)| {
             let keys = if mac_host && st.viewer.os() == OS_WINDOWS { mac_keys_for_windows(c.keys) } else { c.keys.to_string() };
-            Entry::Item { label: c.label.into(), cmd: Some(Cmd::Combo(k)), checked: false, enabled: true, keys: Some(keys), icon: None }
+            Entry::Item { label: combo_label_for(host_os, c).into(), cmd: Some(Cmd::Combo(k)), checked: false, enabled: true, keys: Some(keys), icon: None }
         })
         .collect()
 }
 
 /// 外设: what the keys and the mouse do on the host.
 fn device_items(st: &State) -> Vec<Entry> {
+    let tr = crate::i18n::tr;
     let v = st.viewer;
     let mut out = vec![
-        Entry::header("键盘"),
-        Entry::Sub { label: "发送组合键".into(), icon: None, items: combo_items(st) },
+        Entry::header(tr("键盘", "Keyboard")),
+        Entry::Sub { label: tr("发送组合键", "Send Shortcut").into(), icon: None, items: combo_items(st) },
     ];
     if st.keys_differ() {
         // One line per key of this keyboard, saying what it is over there.
@@ -644,13 +703,13 @@ fn device_items(st: &State) -> Vec<Entry> {
             let label = format!("{} → {}", key.name(v.os()), keys.get(key).name(st.host_os()));
             out.push(Entry::Sub { label, icon: None, items });
         }
-        out.push(Entry::cmd("还原默认按键", Cmd::ResetKeys, false).enabled_if(keys != KeyMap::default()));
+        out.push(Entry::cmd(tr("还原默认按键", "Reset Key Mapping"), Cmd::ResetKeys, false).enabled_if(keys != KeyMap::default()));
     }
     out.extend([
         Entry::Separator,
-        Entry::header("鼠标"),
-        Entry::cmd("游戏模式（锁定鼠标）", Cmd::Game, st.game).with_hotkey(v),
-        Entry::cmd("光标画进视频", Cmd::CursorInVideo, st.settings.cursor_in_video),
+        Entry::header(tr("鼠标", "Mouse")),
+        Entry::cmd(tr("游戏模式（锁定鼠标）", "Game Mode (lock cursor)"), Cmd::Game, st.game).with_hotkey(v),
+        Entry::cmd(tr("光标画进视频", "Render cursor in video"), Cmd::CursorInVideo, st.settings.cursor_in_video),
     ]);
     out
 }
@@ -658,23 +717,25 @@ fn device_items(st: &State) -> Vec<Entry> {
 /// 工具: send files (the Mac panel picks files and folders alike), browse the other side's and
 /// download some, take what is copied over there, stop what is under way; the clipboard.
 fn tool_items(st: &State) -> Vec<Entry> {
-    let mut out = vec![Entry::header("文件"), Entry::cmd("发送文件…", Cmd::SendFiles, false)];
+    let tr = crate::i18n::tr;
+    let mut out = vec![Entry::header(tr("文件", "Files")), Entry::cmd(tr("发送文件…", "Send Files…"), Cmd::SendFiles, false)];
     if st.viewer != Viewer::Mac {
-        out.push(Entry::cmd("发送文件夹…", Cmd::SendFolder, false));
+        out.push(Entry::cmd(tr("发送文件夹…", "Send Folder…"), Cmd::SendFolder, false));
     }
-    out.push(Entry::cmd("从对方下载…", Cmd::BrowseFiles, false));
-    out.push(Entry::cmd("取消所有传输", Cmd::CancelFiles, false).enabled_if(st.transfers));
+    out.push(Entry::cmd(tr("从对方下载…", "Download from Remote…"), Cmd::BrowseFiles, false));
+    out.push(Entry::cmd(tr("取消所有传输", "Cancel All Transfers"), Cmd::CancelFiles, false).enabled_if(st.transfers));
     out.push(Entry::Separator);
-    out.push(Entry::header("剪贴板"));
-    out.push(Entry::cmd("剪贴板同步", Cmd::Clipboard, st.settings.clipboard));
+    out.push(Entry::header(tr("剪贴板", "Clipboard")));
+    out.push(Entry::cmd(tr("剪贴板同步", "Clipboard sync"), Cmd::Clipboard, st.settings.clipboard));
     if st.can(proto::CAP_FILE_PULL) {
-        out.push(Entry::cmd("接收对方复制的文件", Cmd::PullFiles, false));
+        out.push(Entry::cmd(tr("接收对方复制的文件", "Receive Copied Files"), Cmd::PullFiles, false));
     }
     out
 }
 
 /// 更多: what the connection is like, and what is shown on top of the picture.
 fn more_items(st: &State) -> Vec<Entry> {
+    let tr = crate::i18n::tr;
     let (s, v) = (st.settings, st.viewer);
     let mut out = Vec::new();
     if let Some(i) = st.stream {
@@ -689,51 +750,74 @@ fn more_items(st: &State) -> Vec<Entry> {
             i.kbps as f64 / 1000.0
         )));
         if let Some(d) = &i.decoder {
-            out.push(Entry::info(format!("解码：{d}")));
+            let dec = if crate::i18n::is_en() { format!("Decoder: {d}") } else { format!("解码：{d}") };
+            out.push(Entry::info(dec));
         }
         out.push(Entry::Separator);
     }
-    out.push(Entry::cmd("显示统计", Cmd::Stats, s.show_stats).with_hotkey(v));
-    out.push(Entry::cmd("全屏时显示悬浮按钮", Cmd::Toolbar, s.show_toolbar).with_hotkey(v));
+    out.push(Entry::cmd(tr("显示统计", "Show stats"), Cmd::Stats, s.show_stats).with_hotkey(v));
+    out.push(Entry::cmd(tr("全屏时显示悬浮按钮", "Show floating button in fullscreen"), Cmd::Toolbar, s.show_toolbar).with_hotkey(v));
     if v == Viewer::Windows {
-        out.push(Entry::cmd("垂直同步", Cmd::Vsync, s.vsync));
+        out.push(Entry::cmd(tr("垂直同步", "VSync"), Cmd::Vsync, s.vsync));
     }
     out
 }
 
 /// The stream's codec as menus and the status line show it.
 pub fn codec_name(hevc: bool, chroma_444: bool, regions: bool) -> String {
-    crate::net::stream_name(hevc, chroma_444, regions).replace("regions", "局部更新")
+    let s = crate::net::stream_name(hevc, chroma_444, regions);
+    if crate::i18n::is_en() {
+        s
+    } else {
+        s.replace("regions", "局部更新")
+    }
 }
 
 fn chroma_444_entry(st: &State) -> Entry {
-    const NAME: &str = "4:4:4 清晰文字（办公/代码）";
+    let tr = crate::i18n::tr;
+    let name = tr("4:4:4 清晰文字（办公/代码）", "4:4:4 Clear Text (Office/Code)");
     // Region updates come as 4:2:0 video whatever the canvas' chroma: any codec and decoder will do.
     let regions = st.sends_regions(st.hevc()) && st.viewer.composes_444();
     let why = match st.hevc() {
         _ if regions && st.settings.regions => None,
-        false => Some("仅 H.265 支持 4:4:4"),
+        false => Some(tr("仅 H.265 支持 4:4:4", "H.265 only for 4:4:4")),
         true if st.hevc_444_available => None,
-        true => Some("显卡不支持 4:4:4 硬件解码"),
+        true => Some(tr("显卡不支持 4:4:4 硬件解码", "GPU does not support 4:4:4 hardware decode")),
     };
     match why {
-        None => Entry::cmd(NAME, Cmd::Chroma444, st.settings.chroma_444),
+        None => Entry::cmd(name, Cmd::Chroma444, st.settings.chroma_444),
         Some(why) => {
-            let hint = if regions { "，开启局部更新后可用" } else { "" };
-            Entry::cmd(format!("{NAME}（{why}{hint}）"), Cmd::Chroma444, false).disabled()
+            let label = if crate::i18n::is_en() {
+                let hint = if regions { ", available with Region updates" } else { "" };
+                format!("{name} ({why}{hint})")
+            } else {
+                let hint = if regions { "，开启局部更新后可用" } else { "" };
+                format!("{name}（{why}{hint}）")
+            };
+            Entry::cmd(label, Cmd::Chroma444, false).disabled()
         }
     }
 }
 
 fn regions_entry(st: &State) -> Entry {
-    const NAME: &str = "局部更新（4K 高帧率）";
+    let tr = crate::i18n::tr;
+    let name = tr("局部更新（4K 高帧率）", "Region updates (4K high FPS)");
     if st.sends_regions(st.hevc()) {
-        return Entry::cmd(NAME, Cmd::Regions, st.settings.regions);
+        return Entry::cmd(name, Cmd::Regions, st.settings.regions);
     }
     let why = if !st.viewer.composes_regions() {
-        "这个浏览器的显卡接口不够用"
-    } else if st.sends_regions(true) { "对方的版本只支持 H.265" } else { "需要新版 Mac 被控端" };
-    Entry::cmd(format!("{NAME}（{why}）"), Cmd::Regions, false).disabled()
+        tr("这个浏览器的显卡接口不够用", "browser graphics API is insufficient")
+    } else if st.sends_regions(true) {
+        tr("对方的版本只支持 H.265", "host version supports H.265 only")
+    } else {
+        tr("需要新版 Mac 被控端", "requires newer Mac host")
+    };
+    let label = if crate::i18n::is_en() {
+        format!("{name} ({why})")
+    } else {
+        format!("{name}（{why}）")
+    };
+    Entry::cmd(label, Cmd::Regions, false).disabled()
 }
 
 pub fn menu(kind: MenuKind, st: &State) -> Vec<Entry> {
@@ -749,29 +833,34 @@ pub fn menu(kind: MenuKind, st: &State) -> Vec<Entry> {
 /// 控制中心: short names, one icon per category, hotkeys only on what is a command, so that it
 /// stays narrow and is read at a glance.
 fn full_menu(st: &State) -> Vec<Entry> {
+    let tr = crate::i18n::tr;
     let v = st.viewer;
     let mut out = vec![Entry::sub(display_label(st), Icon::Display, display_items(st))];
     if st.stream.is_some_and(|i| i.displays.len() > 1) {
-        out.push(Entry::cmd("切换下一个屏幕", Cmd::NextDisplay, false).with_hotkey(v).with_icon(Icon::NextDisplay));
+        out.push(Entry::cmd(tr("切换下一个屏幕", "Next Display"), Cmd::NextDisplay, false).with_hotkey(v).with_icon(Icon::NextDisplay));
     }
     out.push(Entry::Separator);
-    out.push(Entry::sub("画质", Icon::Quality, quality_items(st)));
-    out.push(Entry::cmd("声音", Cmd::Audio, st.settings.audio).with_icon(Icon::Audio));
+    out.push(Entry::sub(tr("画质", "Quality"), Icon::Quality, quality_items(st)));
+    out.push(Entry::cmd(tr("声音", "Audio"), Cmd::Audio, st.settings.audio).with_icon(Icon::Audio));
     let security = security_items(st);
     if !security.is_empty() {
-        out.push(Entry::sub("安全", Icon::Security, security));
+        out.push(Entry::sub(tr("安全", "Security"), Icon::Security, security));
     }
-    out.push(Entry::sub("外设", Icon::Devices, device_items(st)));
-    out.push(Entry::sub("工具", Icon::Tools, tool_items(st)));
-    out.push(Entry::sub("更多", Icon::More, more_items(st)));
+    out.push(Entry::sub(tr("外设", "Input"), Icon::Devices, device_items(st)));
+    out.push(Entry::sub(tr("工具", "Tools"), Icon::Tools, tool_items(st)));
+    out.push(Entry::sub(tr("更多", "More"), Icon::More, more_items(st)));
     out.push(Entry::Separator);
     // Last, like other remote desktops: leave fullscreen, put away, end.
-    let (fs, fs_icon) = if st.fullscreen { ("退出全屏", Icon::ExitFullscreen) } else { ("全屏", Icon::Fullscreen) };
+    let (fs, fs_icon) = if st.fullscreen {
+        (tr("退出全屏", "Exit Fullscreen"), Icon::ExitFullscreen)
+    } else {
+        (tr("全屏", "Fullscreen"), Icon::Fullscreen)
+    };
     out.push(Entry::cmd(fs, Cmd::Fullscreen, false).with_hotkey(v).with_icon(fs_icon));
     if !matches!(v, Viewer::Web { .. }) {
-        out.push(Entry::cmd("最小化", Cmd::Minimize, false).with_icon(Icon::Minimize));
+        out.push(Entry::cmd(tr("最小化", "Minimize"), Cmd::Minimize, false).with_icon(Icon::Minimize));
     }
-    out.push(Entry::cmd("断开连接", Cmd::Disconnect, false).with_icon(Icon::Disconnect));
+    out.push(Entry::cmd(tr("断开连接", "Disconnect"), Cmd::Disconnect, false).with_icon(Icon::Disconnect));
     out
 }
 
@@ -835,18 +924,23 @@ pub struct ToolItem {
 /// The title bar's toolbar (window mode), left to right. Fullscreen has only the floating button,
 /// which opens the full menu.
 pub fn toolbar(st: &State) -> Vec<ToolItem> {
+    let tr = crate::i18n::tr;
     let t = |tool, label, active| ToolItem { tool, label, active };
-    let mut out = vec![t(Tool::Quality, "画质", false)];
+    let mut out = vec![t(Tool::Quality, tr("画质", "Quality"), false)];
     if !security_items(st).is_empty() {
         // Lit while the host's screens are covered or dark: easy to forget.
-        out.push(t(Tool::Security, "安全", st.privacy.cover() || st.privacy.dark()));
+        out.push(t(Tool::Security, tr("安全", "Security"), st.privacy.cover() || st.privacy.dark()));
     }
     out.extend([
-        t(Tool::Devices, "外设", st.game),
-        t(Tool::Tools, "工具", st.transfers),
-        t(Tool::Audio, "声音", st.settings.audio),
-        t(Tool::Fullscreen, if st.fullscreen { "退出全屏" } else { "全屏" }, st.fullscreen),
-        t(Tool::Center, "控制中心", false),
+        t(Tool::Devices, tr("外设", "Input"), st.game),
+        t(Tool::Tools, tr("工具", "Tools"), st.transfers),
+        t(Tool::Audio, tr("声音", "Audio"), st.settings.audio),
+        t(
+            Tool::Fullscreen,
+            if st.fullscreen { tr("退出全屏", "Exit Fullscreen") } else { tr("全屏", "Fullscreen") },
+            st.fullscreen,
+        ),
+        t(Tool::Center, tr("控制中心", "Control Center"), false),
     ]);
     out
 }
@@ -872,12 +966,14 @@ pub struct DisplayTab {
 const TAB_NAME_MAX: usize = 16;
 
 pub fn display_tabs(st: &State) -> Vec<DisplayTab> {
+    let tr = crate::i18n::tr;
+    let en = crate::i18n::is_en();
     let Some(i) = st.stream.filter(|i| i.displays.len() > 1) else { return Vec::new() };
     i.displays
         .iter()
         .enumerate()
         .map(|(k, d)| {
-            let short = format!("显示屏 {}", k + 1);
+            let short = if en { format!("Display {}", k + 1) } else { format!("显示屏 {}", k + 1) };
             let name = d.name.trim();
             let label = if name.is_empty() {
                 short.clone()
@@ -886,7 +982,8 @@ pub fn display_tabs(st: &State) -> Vec<DisplayTab> {
             } else {
                 format!("{short} ({name})")
             };
-            let tip = format!("{}  {}×{}{}", if name.is_empty() { &short } else { name }, d.width, d.height, if d.main { "（主）" } else { "" });
+            let main_suffix = if d.main { tr("（主）", " (Main)") } else { "" };
+            let tip = format!("{}  {}×{}{main_suffix}", if name.is_empty() { &short } else { name }, d.width, d.height);
             DisplayTab { label, short, tip, cmd: Cmd::Display(k), current: d.id == i.display_id }
         })
         .collect()
@@ -996,7 +1093,7 @@ pub fn combos_json(host_os: u8) -> Value {
             .map(|(index, c)| {
                 json!({
                     "index": index,
-                    "label": c.label,
+                    "label": combo_label_for(host_os, c),
                     "keys": c.keys,
                     "scancodes": c.scancodes,
                 })
@@ -1211,114 +1308,139 @@ mod tests {
 
     #[test]
     fn combos_follow_the_host() {
-        let s = Settings::default();
-        let (mac, win) = (stream(OS_MAC, 1), stream(OS_WINDOWS, 1));
-        let first = |v, st| match &sub(&menu(MenuKind::Devices, &state(v, &s, Some(st))), "发送组合键")[0] {
-            Entry::Item { label, keys, .. } => (label.clone(), keys.clone().unwrap()),
-            _ => panic!(),
-        };
-        assert_eq!(first(Viewer::Windows, &mac), ("强制退出应用".into(), "Cmd+Option+Esc".into()));
-        assert_eq!(first(Viewer::Mac, &mac), ("强制退出应用".into(), "⌘⌥Esc".into()));
-        assert_eq!(first(Viewer::Mac, &win), ("开始菜单".into(), "Win".into()));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let s = Settings::default();
+            let (mac, win) = (stream(OS_MAC, 1), stream(OS_WINDOWS, 1));
+            let first = |v, st| match &sub(&menu(MenuKind::Devices, &state(v, &s, Some(st))), "发送组合键")[0] {
+                Entry::Item { label, keys, .. } => (label.clone(), keys.clone().unwrap()),
+                _ => panic!(),
+            };
+            assert_eq!(first(Viewer::Windows, &mac), ("强制退出应用".into(), "Cmd+Option+Esc".into()));
+            assert_eq!(first(Viewer::Mac, &mac), ("强制退出应用".into(), "⌘⌥Esc".into()));
+            assert_eq!(first(Viewer::Mac, &win), ("开始菜单".into(), "Win".into()));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let s = Settings::default();
+            let (mac, win) = (stream(OS_MAC, 1), stream(OS_WINDOWS, 1));
+            let first = |v, st| match &sub(&menu(MenuKind::Devices, &state(v, &s, Some(st))), "Send Shortcut")[0] {
+                Entry::Item { label, keys, .. } => (label.clone(), keys.clone().unwrap()),
+                _ => panic!(),
+            };
+            assert_eq!(first(Viewer::Windows, &mac), ("Force Quit App".into(), "Cmd+Option+Esc".into()));
+            assert_eq!(first(Viewer::Mac, &win), ("Start Menu".into(), "Win".into()));
+        });
     }
 
     #[test]
     fn key_mapping() {
-        let mut s = Settings::default();
-        let (mac, win) = (stream(OS_MAC, 1), stream(OS_WINDOWS, 1));
-        let keyboard = |s: &Settings, v, st| {
-            let m = lines(&menu(MenuKind::Devices, &state(v, s, Some(st))));
-            m[..m.iter().position(|l| l == "-").unwrap()].to_vec()
-        };
-        // Between two of a kind there is nothing to map.
-        assert_eq!(keyboard(&s, Viewer::Mac, &mac), ["# 键盘", "发送组合键 ▸"]);
-        assert_eq!(state(Viewer::Mac, &s, Some(&mac)).keys(), KeyMap::DIRECT);
-        // A browser has the keys of the computer it runs on.
-        assert_eq!((state(WEB, &s, Some(&mac)).keys(), state(WEB, &s, Some(&win)).keys()), (KeyMap::DIRECT, KeyMap::default()));
-        assert_eq!(
-            keyboard(&s, Viewer::Windows, &mac),
-            ["# 键盘", "发送组合键 ▸", "Ctrl → ⌘ Command ▸", "Alt → ⌥ Option ▸", "Win → ⌃ Control ▸", "还原默认按键"]
-        );
-        // Alt becomes ⌘: Ctrl, which was that, gets ⌥. (Applied at once, without a reconnect.)
-        assert_eq!(apply(Cmd::MapKey(ModKey::Alt, ModKey::Win), &mut s, false), Some(false));
-        assert_eq!(keyboard(&s, Viewer::Mac, &win)[2..5], ["⌃ Control → Alt ▸", "⌥ Option → Win ▸", "⌘ Command → Ctrl ▸"]);
-        let j = ui_json(&state(Viewer::Mac, &s, Some(&win)));
-        assert_eq!(j["keys"], json!([1, 2, 0]));
-        let reset = |s: &Settings| {
-            let m = menu(MenuKind::Devices, &state(Viewer::Mac, s, Some(&win)));
-            m.iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::ResetKeys), enabled: true, .. }))
-        };
-        assert!(reset(&s) && !s.swap_ctrl_cmd);
-        apply(Cmd::ResetKeys, &mut s, false);
-        assert!(!reset(&s) && s.swap_ctrl_cmd && s.keys() == KeyMap::default());
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let mut s = Settings::default();
+            let (mac, win) = (stream(OS_MAC, 1), stream(OS_WINDOWS, 1));
+            let keyboard = |s: &Settings, v, st| {
+                let m = lines(&menu(MenuKind::Devices, &state(v, s, Some(st))));
+                m[..m.iter().position(|l| l == "-").unwrap()].to_vec()
+            };
+            assert_eq!(keyboard(&s, Viewer::Mac, &mac), ["# 键盘", "发送组合键 ▸"]);
+            assert_eq!(state(Viewer::Mac, &s, Some(&mac)).keys(), KeyMap::DIRECT);
+            assert_eq!((state(WEB, &s, Some(&mac)).keys(), state(WEB, &s, Some(&win)).keys()), (KeyMap::DIRECT, KeyMap::default()));
+            assert_eq!(
+                keyboard(&s, Viewer::Windows, &mac),
+                ["# 键盘", "发送组合键 ▸", "Ctrl → ⌘ Command ▸", "Alt → ⌥ Option ▸", "Win → ⌃ Control ▸", "还原默认按键"]
+            );
+            assert_eq!(apply(Cmd::MapKey(ModKey::Alt, ModKey::Win), &mut s, false), Some(false));
+            assert_eq!(keyboard(&s, Viewer::Mac, &win)[2..5], ["⌃ Control → Alt ▸", "⌥ Option → Win ▸", "⌘ Command → Ctrl ▸"]);
+            let j = ui_json(&state(Viewer::Mac, &s, Some(&win)));
+            assert_eq!(j["keys"], json!([1, 2, 0]));
+            let reset = |s: &Settings| {
+                let m = menu(MenuKind::Devices, &state(Viewer::Mac, s, Some(&win)));
+                m.iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::ResetKeys), enabled: true, .. }))
+            };
+            assert!(reset(&s) && !s.swap_ctrl_cmd);
+            apply(Cmd::ResetKeys, &mut s, false);
+            assert!(!reset(&s) && s.swap_ctrl_cmd && s.keys() == KeyMap::default());
+        });
     }
 
     #[test]
     fn full_menu_shape() {
-        let s = Settings::default();
-        let one = stream(OS_WINDOWS, 1);
-        let m = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&one)));
-        assert_eq!(
-            lines(&m),
-            ["显示屏 ▸", "-", "画质 ▸", "✓声音", "安全 ▸", "外设 ▸", "工具 ▸", "更多 ▸", "-", "全屏", "最小化", "断开连接"]
-        );
-        // A browser's window is not a page's to put away.
-        assert!(!lines(&menu(MenuKind::Full, &state(WEB, &s, Some(&one)))).contains(&"最小化".to_string()));
-        // One display: only the virtual ones and the size limit; no 垂直同步 on the Mac.
-        assert_eq!(lines(sub(&m, "显示屏")), ["超级屏 ▸", "传输分辨率上限 ▸"]);
-        assert_eq!(lines(sub(&m, "更多"))[2..], ["✓显示统计", "✓全屏时显示悬浮按钮"]);
-        assert!(m.iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Fullscreen), keys: Some(k), .. } if k == "⌃⌥⇧F")));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let s = Settings::default();
+            let one = stream(OS_WINDOWS, 1);
+            let m = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&one)));
+            assert_eq!(
+                lines(&m),
+                ["显示屏 ▸", "-", "画质 ▸", "✓声音", "安全 ▸", "外设 ▸", "工具 ▸", "更多 ▸", "-", "全屏", "最小化", "断开连接"]
+            );
+            assert!(!lines(&menu(MenuKind::Full, &state(WEB, &s, Some(&one)))).contains(&"最小化".to_string()));
+            assert_eq!(lines(sub(&m, "显示屏")), ["超级屏 ▸", "传输分辨率上限 ▸"]);
+            assert_eq!(lines(sub(&m, "更多"))[2..], ["✓显示统计", "✓全屏时显示悬浮按钮"]);
+            assert!(m.iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Fullscreen), keys: Some(k), .. } if k == "⌃⌥⇧F")));
 
-        let two = stream(OS_MAC, 2);
-        let mut fst = state(Viewer::Windows, &s, Some(&two));
-        fst.fullscreen = true;
-        let w = menu(MenuKind::Full, &fst);
-        assert_eq!(lines(&w)[..3], ["显示屏 2 (D2) ▸", "切换下一个屏幕", "-"]);
-        assert_eq!(lines(&w)[lines(&w).len() - 3..], ["退出全屏", "最小化", "断开连接"]);
-        // (超级屏: Windows hosts only.)
-        assert_eq!(lines(sub(&w, "显示屏 2 (D2)")), ["D1  2560×1440（主）", "✓D2  2560×1440", "-", "传输分辨率上限 ▸"]);
-        // Hotkeys only on commands at the top level, and an icon on every entry there.
-        let keys: Vec<_> = w.iter().filter_map(|e| match e {
-            Entry::Item { keys: Some(k), .. } => Some(k.as_str()),
-            _ => None,
-        }).collect();
-        assert_eq!(keys, ["Ctrl+Alt+Shift+D", "Ctrl+Alt+Shift+F"]);
-        assert!(w.iter().all(|e| match e {
-            Entry::Item { icon, .. } | Entry::Sub { icon, .. } => icon.is_some(),
-            _ => true,
-        }));
-        // The qualities say what they take, the frame rates follow them.
-        let q = lines(sub(&w, "画质"));
-        assert_eq!(q[2], "✓超清（约 66 Mbit/s）");
-        assert_eq!(q[5..12], ["-", "144 帧", "✓120 帧", "90 帧", "60 帧", "30 帧", "-"]);
-        assert_eq!(q[12..], ["编码 ▸", "4:4:4 清晰文字（办公/代码）", "局部更新（4K 高帧率）（需要新版 Mac 被控端）", "-", "刷新画面"]);
-        // The connection details are the first lines of 更多.
-        let more = lines(sub(&w, "更多"));
-        assert!(more[0].starts_with("pc  2560×1440 @120"));
-        assert_eq!(more[2..], ["✓显示统计", "✓全屏时显示悬浮按钮", "垂直同步"]);
-        // A host without a privacy screen: no empty category, neither here nor in the title bar.
-        let bare = Stream { caps: 0, ..one.clone() };
-        let bare = state(Viewer::Mac, &s, Some(&bare));
-        assert!(!lines(&menu(MenuKind::Full, &bare)).contains(&"安全 ▸".to_string()));
-        assert!(toolbar(&bare).iter().all(|t| t.tool != Tool::Security));
+            let two = stream(OS_MAC, 2);
+            let mut fst = state(Viewer::Windows, &s, Some(&two));
+            fst.fullscreen = true;
+            let w = menu(MenuKind::Full, &fst);
+            assert_eq!(lines(&w)[..3], ["显示屏 2 (D2) ▸", "切换下一个屏幕", "-"]);
+            assert_eq!(lines(&w)[lines(&w).len() - 3..], ["退出全屏", "最小化", "断开连接"]);
+            assert_eq!(lines(sub(&w, "显示屏 2 (D2)")), ["D1  2560×1440（主）", "✓D2  2560×1440", "-", "传输分辨率上限 ▸"]);
+            let keys: Vec<_> = w.iter().filter_map(|e| match e {
+                Entry::Item { keys: Some(k), .. } => Some(k.as_str()),
+                _ => None,
+            }).collect();
+            assert_eq!(keys, ["Ctrl+Alt+Shift+D", "Ctrl+Alt+Shift+F"]);
+            assert!(w.iter().all(|e| match e {
+                Entry::Item { icon, .. } | Entry::Sub { icon, .. } => icon.is_some(),
+                _ => true,
+            }));
+            let q = lines(sub(&w, "画质"));
+            assert_eq!(q[2], "✓超清（约 66 Mbit/s）");
+            assert_eq!(q[5..12], ["-", "144 帧", "✓120 帧", "90 帧", "60 帧", "30 帧", "-"]);
+            assert_eq!(q[12..], ["编码 ▸", "4:4:4 清晰文字（办公/代码）", "局部更新（4K 高帧率）（需要新版 Mac 被控端）", "-", "刷新画面"]);
+            let more = lines(sub(&w, "更多"));
+            assert!(more[0].starts_with("pc  2560×1440 @120"));
+            assert_eq!(more[2..], ["✓显示统计", "✓全屏时显示悬浮按钮", "垂直同步"]);
+            let bare = Stream { caps: 0, ..one.clone() };
+            let bare = state(Viewer::Mac, &s, Some(&bare));
+            assert!(!lines(&menu(MenuKind::Full, &bare)).contains(&"安全 ▸".to_string()));
+            assert!(toolbar(&bare).iter().all(|t| t.tool != Tool::Security));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let s = Settings::default();
+            let one = stream(OS_WINDOWS, 1);
+            let m = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&one)));
+            assert_eq!(
+                lines(&m),
+                ["Display ▸", "-", "Quality ▸", "✓Audio", "Security ▸", "Input ▸", "Tools ▸", "More ▸", "-", "Fullscreen", "Minimize", "Disconnect"]
+            );
+            assert!(!lines(&menu(MenuKind::Full, &state(WEB, &s, Some(&one)))).contains(&"Minimize".to_string()));
+            assert_eq!(lines(sub(&m, "Display")), ["Super Screen ▸", "Max Resolution ▸"]);
+        });
     }
 
     #[test]
     fn tools_menu() {
-        let s = Settings::default();
-        let st = stream(OS_WINDOWS, 1);
-        let mut w = state(Viewer::Windows, &s, Some(&st));
-        let names = ["# 文件", "发送文件…", "发送文件夹…", "从对方下载…", "取消所有传输", "-", "# 剪贴板", "✓剪贴板同步", "接收对方复制的文件"];
-        assert_eq!(lines(&menu(MenuKind::Tools, &w)), names);
-        let cancel = |st: &State| {
-            menu(MenuKind::Tools, st).iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::CancelFiles), enabled: true, .. }))
-        };
-        assert!(!cancel(&w));
-        w.transfers = true;
-        assert!(cancel(&w));
-        // The Mac's panel picks files and folders alike.
-        let m = lines(&menu(MenuKind::Tools, &state(Viewer::Mac, &s, Some(&st))));
-        assert!(!m.contains(&"发送文件夹…".to_string()) && m.len() == names.len() - 1);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let s = Settings::default();
+            let st = stream(OS_WINDOWS, 1);
+            let mut w = state(Viewer::Windows, &s, Some(&st));
+            let names = ["# 文件", "发送文件…", "发送文件夹…", "从对方下载…", "取消所有传输", "-", "# 剪贴板", "✓剪贴板同步", "接收对方复制的文件"];
+            assert_eq!(lines(&menu(MenuKind::Tools, &w)), names);
+            let cancel = |st: &State| {
+                menu(MenuKind::Tools, st).iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::CancelFiles), enabled: true, .. }))
+            };
+            assert!(!cancel(&w));
+            w.transfers = true;
+            assert!(cancel(&w));
+            let m = lines(&menu(MenuKind::Tools, &state(Viewer::Mac, &s, Some(&st))));
+            assert!(!m.contains(&"发送文件夹…".to_string()) && m.len() == names.len() - 1);
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let s = Settings::default();
+            let st = stream(OS_WINDOWS, 1);
+            let w = state(Viewer::Windows, &s, Some(&st));
+            let names = ["# Files", "Send Files…", "Send Folder…", "Download from Remote…", "Cancel All Transfers", "-", "# Clipboard", "✓Clipboard sync", "Receive Copied Files"];
+            assert_eq!(lines(&menu(MenuKind::Tools, &w)), names);
+        });
     }
 
     #[test]
@@ -1354,151 +1476,175 @@ mod tests {
 
     #[test]
     fn toolbar_matches_spec() {
-        let s = Settings::default();
-        let mut st = state(Viewer::Mac, &s, None);
-        let names: Vec<_> = toolbar(&st).iter().map(|t| t.label).collect();
-        assert_eq!(names, ["画质", "安全", "外设", "工具", "声音", "全屏", "控制中心"]);
-        st.fullscreen = true;
-        assert_eq!(toolbar(&st)[5].label, "退出全屏");
-        let j = ui_json(&st);
-        let mut menus: Vec<_> = j["menus"].as_object().unwrap().keys().map(String::as_str).collect();
-        menus.sort();
-        assert_eq!(menus, ["devices", "full", "quality", "security", "tools"]);
-        assert_eq!(j["menus"]["tools"][0], json!({ "label": "文件", "header": true }));
-        assert_eq!((&j["toolbar"][3]["tool"], &j["toolbar"][6]["tool"]), (&json!("tools"), &json!("center")));
-        assert_eq!((&j["edge_side"], &j["keys"]), (&json!("top"), &json!([0, 1, 2])));
-        assert_eq!(j["combos"].as_array().unwrap().len(), MAC_COMBOS.len());
-        assert!(j["displays"].as_array().unwrap().is_empty());
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let s = Settings::default();
+            let mut st = state(Viewer::Mac, &s, None);
+            let names: Vec<_> = toolbar(&st).iter().map(|t| t.label).collect();
+            assert_eq!(names, ["画质", "安全", "外设", "工具", "声音", "全屏", "控制中心"]);
+            st.fullscreen = true;
+            assert_eq!(toolbar(&st)[5].label, "退出全屏");
+            let j = ui_json(&st);
+            let mut menus: Vec<_> = j["menus"].as_object().unwrap().keys().map(String::as_str).collect();
+            menus.sort();
+            assert_eq!(menus, ["devices", "full", "quality", "security", "tools"]);
+            assert_eq!(j["menus"]["tools"][0], json!({ "label": "文件", "header": true }));
+            assert_eq!((&j["toolbar"][3]["tool"], &j["toolbar"][6]["tool"]), (&json!("tools"), &json!("center")));
+            assert_eq!((&j["edge_side"], &j["keys"]), (&json!("top"), &json!([0, 1, 2])));
+            assert_eq!(j["combos"].as_array().unwrap().len(), MAC_COMBOS.len());
+            assert!(j["displays"].as_array().unwrap().is_empty());
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let s = Settings::default();
+            let mut st = state(Viewer::Mac, &s, None);
+            let names: Vec<_> = toolbar(&st).iter().map(|t| t.label).collect();
+            assert_eq!(names, ["Quality", "Security", "Input", "Tools", "Audio", "Fullscreen", "Control Center"]);
+            st.fullscreen = true;
+            assert_eq!(toolbar(&st)[5].label, "Exit Fullscreen");
+        });
     }
 
     #[test]
     fn display_tabs_only_with_several_displays() {
-        let s = Settings::default();
-        let one = stream(OS_WINDOWS, 1);
-        assert!(display_tabs(&state(Viewer::Mac, &s, Some(&one))).is_empty());
-        let mut two = stream(OS_WINDOWS, 2);
-        two.displays[0].name = "DELL U2723QE".into();
-        two.displays[1].name = "  ".into();
-        let tabs = display_tabs(&state(Viewer::Mac, &s, Some(&two)));
-        assert_eq!(tabs.len(), 2);
-        assert_eq!(tabs[0].label, "显示屏 1 (DELL U2723QE)");
-        assert_eq!(tabs[0].tip, "DELL U2723QE  2560×1440（主）");
-        assert_eq!(tabs[1].label, "显示屏 2");
-        assert_eq!((tabs[0].current, tabs[1].current), (false, true));
-        assert_eq!(tabs[1].cmd, Cmd::Display(1));
-        two.displays[0].name = "Built-in Retina Display".into();
-        let tabs = display_tabs(&state(Viewer::Mac, &s, Some(&two)));
-        assert_eq!(tabs[0].label, "显示屏 1 (Built-in Retina…)");
-        let j = ui_json(&state(Viewer::Mac, &s, Some(&two)));
-        assert_eq!(j["displays"][1]["id"], Cmd::Display(1).id());
-        assert_eq!(j["displays"][1]["current"], true);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let s = Settings::default();
+            let one = stream(OS_WINDOWS, 1);
+            assert!(display_tabs(&state(Viewer::Mac, &s, Some(&one))).is_empty());
+            let mut two = stream(OS_WINDOWS, 2);
+            two.displays[0].name = "DELL U2723QE".into();
+            two.displays[1].name = "  ".into();
+            let tabs = display_tabs(&state(Viewer::Mac, &s, Some(&two)));
+            assert_eq!(tabs.len(), 2);
+            assert_eq!(tabs[0].label, "显示屏 1 (DELL U2723QE)");
+            assert_eq!(tabs[0].tip, "DELL U2723QE  2560×1440（主）");
+            assert_eq!(tabs[1].label, "显示屏 2");
+            assert_eq!((tabs[0].current, tabs[1].current), (false, true));
+            assert_eq!(tabs[1].cmd, Cmd::Display(1));
+            two.displays[0].name = "Built-in Retina Display".into();
+            let tabs = display_tabs(&state(Viewer::Mac, &s, Some(&two)));
+            assert_eq!(tabs[0].label, "显示屏 1 (Built-in Retina…)");
+            let j = ui_json(&state(Viewer::Mac, &s, Some(&two)));
+            assert_eq!(j["displays"][1]["id"], Cmd::Display(1).id());
+            assert_eq!(j["displays"][1]["current"], true);
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let s = Settings::default();
+            let mut two = stream(OS_WINDOWS, 2);
+            two.displays[0].name = "DELL U2723QE".into();
+            let tabs = display_tabs(&state(Viewer::Mac, &s, Some(&two)));
+            assert_eq!(tabs[0].label, "Display 1 (DELL U2723QE)");
+            assert_eq!(tabs[0].tip, "DELL U2723QE  2560×1440 (Main)");
+        });
     }
 
     #[test]
     fn chroma_444_menu_and_stream_info() {
-        let mut s = Settings::default();
-        s.chroma_444 = true;
-        let mut st_hevc = stream(OS_WINDOWS, 1);
-        st_hevc.chroma_444 = true;
-        let mut st_h264 = stream(OS_WINDOWS, 1);
-        st_h264.hevc = false;
-        st_h264.chroma_444 = true;
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let mut s = Settings::default();
+            s.chroma_444 = true;
+            let mut st_hevc = stream(OS_WINDOWS, 1);
+            st_hevc.chroma_444 = true;
+            let mut st_h264 = stream(OS_WINDOWS, 1);
+            st_h264.hevc = false;
+            st_h264.chroma_444 = true;
 
-        // Enabled and checked when hevc_444_available is true.
-        let q = menu(MenuKind::Quality, &state(Viewer::Windows, &s, Some(&st_hevc)));
-        let item = q.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
-        assert!(matches!(item, Entry::Item { label, checked: true, enabled: true, .. } if label == "4:4:4 清晰文字（办公/代码）"));
+            let q = menu(MenuKind::Quality, &state(Viewer::Windows, &s, Some(&st_hevc)));
+            let item = q.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
+            assert!(matches!(item, Entry::Item { label, checked: true, enabled: true, .. } if label == "4:4:4 清晰文字（办公/代码）"));
 
-        let full = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&st_hevc)));
-        let more = full.iter().find_map(|e| match e {
-            Entry::Sub { label, items, .. } if label == "更多" => Some(items),
-            _ => None,
-        }).unwrap();
-        assert!(matches!(&more[0], Entry::Item { cmd: None, label, .. } if label.contains("HEVC 4:4:4")));
-        st_hevc.regions = true;
-        let full_regions = menu(MenuKind::Full, &state(Viewer::Windows, &s, Some(&st_hevc)));
-        assert!(full_regions.iter().any(|item| matches!(item, Entry::Sub { label, items, .. }
-            if label == "更多" && matches!(&items[0], Entry::Item { label, .. } if label.contains("HEVC 4:4:4 局部更新")))));
-        let full_h264 = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&st_h264)));
-        let more_h264 = full_h264.iter().find_map(|e| match e {
-            Entry::Sub { label, items, .. } if label == "更多" => Some(items),
-            _ => None,
-        }).unwrap();
-        assert!(matches!(&more_h264[0], Entry::Item { cmd: None, label, .. } if label.contains("H.264 4:4:4")));
+            let full = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&st_hevc)));
+            let more = full.iter().find_map(|e| match e {
+                Entry::Sub { label, items, .. } if label == "更多" => Some(items),
+                _ => None,
+            }).unwrap();
+            assert!(matches!(&more[0], Entry::Item { cmd: None, label, .. } if label.contains("HEVC 4:4:4")));
+            st_hevc.regions = true;
+            let full_regions = menu(MenuKind::Full, &state(Viewer::Windows, &s, Some(&st_hevc)));
+            assert!(full_regions.iter().any(|item| matches!(item, Entry::Sub { label, items, .. }
+                if label == "更多" && matches!(&items[0], Entry::Item { label, .. } if label.contains("HEVC 4:4:4 局部更新")))));
+            let full_h264 = menu(MenuKind::Full, &state(Viewer::Mac, &s, Some(&st_h264)));
+            let more_h264 = full_h264.iter().find_map(|e| match e {
+                Entry::Sub { label, items, .. } if label == "更多" => Some(items),
+                _ => None,
+            }).unwrap();
+            assert!(matches!(&more_h264[0], Entry::Item { cmd: None, label, .. } if label.contains("H.264 4:4:4")));
 
-        // Disabled with explanatory suffix when H.264 is selected.
-        let mut h264_s = s.clone();
-        h264_s.codec = CodecPref::H264;
-        let q_h264 = menu(MenuKind::Quality, &state(Viewer::Windows, &h264_s, Some(&st_hevc)));
-        let item_h264 = q_h264.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
-        assert!(matches!(
-            item_h264,
-            Entry::Item { label, checked: false, enabled: false, .. }
-                if label == "4:4:4 清晰文字（办公/代码）（仅 H.265 支持 4:4:4）"
-        ));
+            let mut h264_s = s.clone();
+            h264_s.codec = CodecPref::H264;
+            let q_h264 = menu(MenuKind::Quality, &state(Viewer::Windows, &h264_s, Some(&st_hevc)));
+            let item_h264 = q_h264.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
+            assert!(matches!(
+                item_h264,
+                Entry::Item { label, checked: false, enabled: false, .. }
+                    if label == "4:4:4 清晰文字（办公/代码）（仅 H.265 支持 4:4:4）"
+            ));
 
-        // Region updates bring it in H.264 too, from a host that sends them of any codec.
-        for (caps, regions, label, switch) in [
-            (proto::CAP_HEVC_REGIONS | proto::CAP_REGIONS_ANY_CODEC, true, "4:4:4 清晰文字（办公/代码）", "局部更新（4K 高帧率）"),
-            (proto::CAP_REGIONS_ANY_CODEC, false, "4:4:4 清晰文字（办公/代码）（仅 H.265 支持 4:4:4，开启局部更新后可用）", "局部更新（4K 高帧率）"),
-            (proto::CAP_HEVC_REGIONS, true, "4:4:4 清晰文字（办公/代码）（仅 H.265 支持 4:4:4）", "局部更新（4K 高帧率）（对方的版本只支持 H.265）"),
-        ] {
-            let mut mac = stream(OS_MAC, 1);
-            mac.caps = caps;
-            let any = caps & proto::CAP_REGIONS_ANY_CODEC != 0;
-            let on = any && regions;
-            let h264_s = Settings { regions, ..h264_s.clone() };
-            let q = menu(MenuKind::Quality, &state(Viewer::Windows, &h264_s, Some(&mac)));
-            assert!(q.iter().any(|e| matches!(e, Entry::Item { label: l, checked, enabled, .. } if l == label && (*checked, *enabled) == (on, on))), "{q:?}");
-            assert!(q.iter().any(|e| matches!(e, Entry::Item { label: l, checked, enabled, .. } if l == switch && (*checked, *enabled) == (on, any))), "{q:?}");
-        }
-
-        // Disabled with explanatory suffix when hevc_444_available is false.
-        let mut dis = state(Viewer::Windows, &s, Some(&st_hevc));
-        dis.hevc_444_available = false;
-        let q_dis = menu(MenuKind::Quality, &dis);
-        let item_dis = q_dis.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
-        assert!(matches!(
-            item_dis,
-            Entry::Item { label, checked: false, enabled: false, .. }
-                if label == "4:4:4 清晰文字（办公/代码）（显卡不支持 4:4:4 硬件解码）"
-        ));
-        // Such a GPU can show it with region updates.
-        let mut mac = stream(OS_MAC, 1);
-        for (caps, regions, label) in [
-            (proto::CAP_HEVC_REGIONS, true, "4:4:4 清晰文字（办公/代码）"),
-            (proto::CAP_HEVC_REGIONS, false, "4:4:4 清晰文字（办公/代码）（显卡不支持 4:4:4 硬件解码，开启局部更新后可用）"),
-            (0, true, "4:4:4 清晰文字（办公/代码）（显卡不支持 4:4:4 硬件解码）"),
-        ] {
-            mac.caps = caps;
-            let s = Settings { regions, ..s.clone() };
-            // Both viewers compose region updates (the Mac one since 2026-12-19).
-            for v in [Viewer::Windows, Viewer::Mac] {
-                let mut st = state(v, &s, Some(&mac));
-                st.hevc_444_available = false;
-                let q = menu(MenuKind::Quality, &st);
-                let item = q.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
-                let usable = caps != 0 && regions;
-                assert!(matches!(item, Entry::Item { label: l, checked, enabled, .. }
-                    if l == label && *enabled == usable && *checked == usable), "{item:?}");
-                let q = menu(MenuKind::Quality, &st);
-                assert!(q.iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Regions), enabled, .. } if *enabled == (caps != 0))));
+            for (caps, regions, label, switch) in [
+                (proto::CAP_HEVC_REGIONS | proto::CAP_REGIONS_ANY_CODEC, true, "4:4:4 清晰文字（办公/代码）", "局部更新（4K 高帧率）"),
+                (proto::CAP_REGIONS_ANY_CODEC, false, "4:4:4 清晰文字（办公/代码）（仅 H.265 支持 4:4:4，开启局部更新后可用）", "局部更新（4K 高帧率）"),
+                (proto::CAP_HEVC_REGIONS, true, "4:4:4 清晰文字（办公/代码）（仅 H.265 支持 4:4:4）", "局部更新（4K 高帧率）（对方的版本只支持 H.265）"),
+            ] {
+                let mut mac = stream(OS_MAC, 1);
+                mac.caps = caps;
+                let any = caps & proto::CAP_REGIONS_ANY_CODEC != 0;
+                let on = any && regions;
+                let h264_s = Settings { regions, ..h264_s.clone() };
+                let q = menu(MenuKind::Quality, &state(Viewer::Windows, &h264_s, Some(&mac)));
+                assert!(q.iter().any(|e| matches!(e, Entry::Item { label: l, checked, enabled, .. } if l == label && (*checked, *enabled) == (on, on))), "{q:?}");
+                assert!(q.iter().any(|e| matches!(e, Entry::Item { label: l, checked, enabled, .. } if l == switch && (*checked, *enabled) == (on, any))), "{q:?}");
             }
-        }
-        assert_eq!(Cmd::from_id(1515), Some(Cmd::Chroma444));
-        assert_eq!(Cmd::Chroma444.id(), 1515);
+
+            let mut dis = state(Viewer::Windows, &s, Some(&st_hevc));
+            dis.hevc_444_available = false;
+            let q_dis = menu(MenuKind::Quality, &dis);
+            let item_dis = q_dis.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
+            assert!(matches!(
+                item_dis,
+                Entry::Item { label, checked: false, enabled: false, .. }
+                    if label == "4:4:4 清晰文字（办公/代码）（显卡不支持 4:4:4 硬件解码）"
+            ));
+            let mut mac = stream(OS_MAC, 1);
+            for (caps, regions, label) in [
+                (proto::CAP_HEVC_REGIONS, true, "4:4:4 清晰文字（办公/代码）"),
+                (proto::CAP_HEVC_REGIONS, false, "4:4:4 清晰文字（办公/代码）（显卡不支持 4:4:4 硬件解码，开启局部更新后可用）"),
+                (0, true, "4:4:4 清晰文字（办公/代码）（显卡不支持 4:4:4 硬件解码）"),
+            ] {
+                mac.caps = caps;
+                let s = Settings { regions, ..s.clone() };
+                for v in [Viewer::Windows, Viewer::Mac] {
+                    let mut st = state(v, &s, Some(&mac));
+                    st.hevc_444_available = false;
+                    let q = menu(MenuKind::Quality, &st);
+                    let item = q.iter().find(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Chroma444), .. })).unwrap();
+                    let usable = caps != 0 && regions;
+                    assert!(matches!(item, Entry::Item { label: l, checked, enabled, .. }
+                        if l == label && *enabled == usable && *checked == usable), "{item:?}");
+                    let q = menu(MenuKind::Quality, &st);
+                    assert!(q.iter().any(|e| matches!(e, Entry::Item { cmd: Some(Cmd::Regions), enabled, .. } if *enabled == (caps != 0))));
+                }
+            }
+            assert_eq!(Cmd::from_id(1515), Some(Cmd::Chroma444));
+            assert_eq!(Cmd::Chroma444.id(), 1515);
+        });
     }
 
     #[test]
     fn mobile_metadata_exports() {
-        let mac_combos = combos_json(OS_MAC);
-        assert_eq!(mac_combos.as_array().unwrap().len(), MAC_COMBOS.len());
-        assert_eq!(mac_combos[0]["label"], "强制退出应用");
-        assert_eq!(mac_combos[0]["keys"], "⌘⌥Esc");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let mac_combos = combos_json(OS_MAC);
+            assert_eq!(mac_combos.as_array().unwrap().len(), MAC_COMBOS.len());
+            assert_eq!(mac_combos[0]["label"], "强制退出应用");
+            assert_eq!(mac_combos[0]["keys"], "⌘⌥Esc");
 
-        let win_combos = combos_json(OS_WINDOWS);
-        assert_eq!(win_combos.as_array().unwrap().len(), WINDOWS_COMBOS.len());
-        assert_eq!(win_combos[0]["label"], "开始菜单");
+            let win_combos = combos_json(OS_WINDOWS);
+            assert_eq!(win_combos.as_array().unwrap().len(), WINDOWS_COMBOS.len());
+            assert_eq!(win_combos[0]["label"], "开始菜单");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let mac_combos = combos_json(OS_MAC);
+            assert_eq!(mac_combos[0]["label"], "Force Quit App");
+            let win_combos = combos_json(OS_WINDOWS);
+            assert_eq!(win_combos[0]["label"], "Start Menu");
+        });
 
         let opts = stream_options_json();
         assert_eq!(opts["resolutions"].as_array().unwrap().len(), Resolution::ALL.len());

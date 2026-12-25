@@ -328,7 +328,10 @@ pub fn install() -> Result<()> {
                 PCWSTR::null(),
             )?),
         };
-        let mut desc = wide("让 uulan 的控制端也能看到并操作锁屏、登录界面和 UAC 管理员授权弹窗。");
+        let mut desc = wide(uulan_core::i18n::tr(
+            "让 uulan 的控制端也能看到并操作锁屏、登录界面和 UAC 管理员授权弹窗。",
+            "Allows uulan viewers to see and control the lock screen, sign-in screen, and UAC prompts.",
+        ));
         let d = SERVICE_DESCRIPTIONW { lpDescription: PWSTR(desc.as_mut_ptr()) };
         let _ = ChangeServiceConfig2W(svc.0, SERVICE_CONFIG_DESCRIPTION, Some(&d as *const _ as *const _));
         let mut actions = [SC_ACTION { Type: SC_ACTION_RESTART, Delay: 2000 }; 3];
@@ -348,11 +351,15 @@ pub fn install() -> Result<()> {
         let vdd = super::vdisplay::install(&me.parent().unwrap().join("vdd"), old_vdd.as_deref());
         super::vdisplay::remember_install(&vdd);
         if let Err(e) = vdd {
-            crate::setup::log_line(true, &format!("虚拟显示器没有装上（熄屏、超级屏用不了，没有显示器时连不上）：{e:#}"));
+            crate::setup::log_line(true, &format!("virtual display not installed (Display Off / Super Screen / headless unavailable): {e:#}"));
         }
-        StartServiceW(svc.0, None).context("无法启动服务")?;
+        StartServiceW(svc.0, None).context(uulan_core::i18n::tr("无法启动服务", "Could not start service"))?;
         if !wait_for(&svc, SERVICE_RUNNING, Duration::from_secs(10)) {
-            bail!("服务没有在 10 秒内启动，见 {}", data_dir().join("service.log").display());
+            if uulan_core::i18n::is_en() {
+                bail!("Service did not start within 10s, see {}", data_dir().join("service.log").display());
+            } else {
+                bail!("服务没有在 10 秒内启动，见 {}", data_dir().join("service.log").display());
+            }
         }
         if let Some(old) = &previous {
             remove_old_copy(old, &target);
@@ -363,7 +370,9 @@ pub fn install() -> Result<()> {
 
 /// --uninstall-service (as administrator).
 pub fn uninstall() -> Result<()> {
-    let (_scm, svc) = open(SC_MANAGER_ALL_ACCESS, SERVICE_ALL_ACCESS).ok_or_else(|| anyhow!("服务没有安装，或需要以管理员身份运行"))?;
+    let (_scm, svc) = open(SC_MANAGER_ALL_ACCESS, SERVICE_ALL_ACCESS).ok_or_else(|| {
+        anyhow!(uulan_core::i18n::tr("服务没有安装，或需要以管理员身份运行", "Service is not installed, or administrator privileges are required"))
+    })?;
     let previous = service_exe(&svc);
     stop_service(&svc);
     unsafe { DeleteService(svc.0)? };
@@ -957,7 +966,7 @@ pub fn run_system_host() -> Result<()> {
         }
         if effective(&cfg) {
             let follows = !signed_in || app || grace_until.is_some_and(|t| Instant::now() < t);
-            server.set_accepting(follows, super::reason::APP_NOT_RUNNING);
+            server.set_accepting(follows, super::reason::app_not_running());
         }
 
         if let Some(dir) = dir {

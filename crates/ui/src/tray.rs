@@ -20,11 +20,12 @@ pub fn install(state: &Entity<AppState>, cx: &mut App) {
     let host_supported = s.host_supported();
     let tx = s.sender();
 
-    let show = MenuItem::new("打开 uulan", true, None);
-    let host = CheckMenuItem::new("允许被控", host_supported, s.host_on, None);
-    let copy = MenuItem::new("复制本机地址和密码", host_supported, None);
-    let disconnect = MenuItem::new("断开当前会话", false, None);
-    let quit = MenuItem::new("退出 uulan", true, None);
+    let tr = uulan_core::i18n::tr;
+    let show = MenuItem::new(tr("打开 uulan", "Open uulan"), true, None);
+    let host = CheckMenuItem::new(tr("允许被控", "Allow remote control"), host_supported, s.host_on, None);
+    let copy = MenuItem::new(tr("复制本机地址和密码", "Copy address and password"), host_supported, None);
+    let disconnect = MenuItem::new(tr("断开当前会话", "Disconnect session"), false, None);
+    let quit = MenuItem::new(tr("退出 uulan", "Quit uulan"), true, None);
     // On top of the menu while the host lacks something that breaks everyday use (Windows: no
     // system service, not run as administrator); opens 本机, which says what to do.
     let warning = MenuItem::new("", true, None);
@@ -81,22 +82,38 @@ pub fn install(state: &Entity<AppState>, cx: &mut App) {
     let mut warned: Option<&'static str> = None;
     let mut offered: Option<String> = None;
     let mut several = false;
+    let mut last_lang = uulan_core::i18n::lang();
     cx.observe(state, move |state, cx| {
         let s = state.read(cx);
+        let cur_lang = uulan_core::i18n::lang();
+        let lang_changed = cur_lang != last_lang;
+        if lang_changed {
+            last_lang = cur_lang;
+            let tr = uulan_core::i18n::tr;
+            show.set_text(tr("打开 uulan", "Open uulan"));
+            host.set_text(tr("允许被控", "Allow remote control"));
+            copy.set_text(tr("复制本机地址和密码", "Copy address and password"));
+            quit.set_text(tr("退出 uulan", "Quit uulan"));
+        }
         let offer = s.update_offer().map(|u| u.label());
-        if offer != offered {
+        if offer != offered || lang_changed {
             if offered.is_some() {
                 let _ = menu.remove(&update);
             }
             if let Some(v) = &offer {
-                update.set_text(format!("更新到 {v}…"));
+                let text = if uulan_core::i18n::is_en() {
+                    format!("Update to {v}…")
+                } else {
+                    format!("更新到 {v}…")
+                };
+                update.set_text(text);
                 let at = menu.items().iter().position(|i| i.id() == show.id()).map_or(0, |i| i + 1);
                 let _ = menu.insert(&update, at);
             }
             offered = offer;
         }
         let warn = s.host_warning().map(|w| w.short);
-        if warn != warned {
+        if warn != warned || lang_changed {
             if warned.is_some() {
                 let _ = menu.remove(&warning);
             }
@@ -108,16 +125,25 @@ pub fn install(state: &Entity<AppState>, cx: &mut App) {
         }
         host.set_checked(s.host_on);
         disconnect.set_enabled(!s.running.is_empty() || s.host_peer.is_some());
-        if (s.running.len() > 1) != several {
-            several = s.running.len() > 1;
-            disconnect.set_text(if several { "断开全部会话" } else { "断开当前会话" });
+        let now_several = s.running.len() > 1;
+        if now_several != several || lang_changed {
+            several = now_several;
+            disconnect.set_text(if several {
+                uulan_core::i18n::tr("断开全部会话", "Disconnect all sessions")
+            } else {
+                uulan_core::i18n::tr("断开当前会话", "Disconnect session")
+            });
         }
         let controlled = s.host_peer.is_some();
+        let en = uulan_core::i18n::is_en();
         let tip = match (s.running.as_slice(), &s.host_peer) {
+            ([r], _) if en => format!("uulan · Controlling {}", r.name),
             ([r], _) => format!("uulan · 正在控制 {}", r.name),
+            ([_, ..], _) if en => format!("uulan · Controlling {} devices", s.running.len()),
             ([_, ..], _) => format!("uulan · 正在控制 {} 台设备", s.running.len()),
+            ([], Some(p)) if en => format!("uulan · Controlled by {p}"),
             ([], Some(p)) => format!("uulan · 被控中 {p}"),
-            ([], None) if s.host_on => "uulan · 允许被控".to_string(),
+            ([], None) if s.host_on => uulan_core::i18n::tr("uulan · 允许被控", "uulan · Ready for connections").to_string(),
             _ => "uulan".to_string(),
         };
         let tip = match warn {

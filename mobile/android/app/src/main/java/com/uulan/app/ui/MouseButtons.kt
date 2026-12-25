@@ -15,6 +15,7 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import com.uulan.app.core.UulanNative
 import com.uulan.app.input.WheelPull
+import com.uulan.app.model.L10n
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -54,9 +55,9 @@ class MouseButtonView(
 
     init {
         contentDescription = when (button) {
-            UulanNative.BUTTON_LEFT -> "鼠标左键"
-            UulanNative.BUTTON_RIGHT -> "鼠标右键"
-            else -> "鼠标中键"
+            UulanNative.BUTTON_LEFT -> com.uulan.app.model.L10n.tr("鼠标左键", "Left click")
+            UulanNative.BUTTON_RIGHT -> com.uulan.app.model.L10n.tr("鼠标右键", "Right click")
+            else -> com.uulan.app.model.L10n.tr("鼠标中键", "Middle click")
         }
         // For a screen reader; a finger's touches are handled below.
         setOnClickListener {
@@ -182,7 +183,7 @@ class MouseWheelView(context: Context, private val onWheel: (Int) -> Unit) : Vie
     }
 
     init {
-        contentDescription = "鼠标滚轮"
+        contentDescription = com.uulan.app.model.L10n.tr("鼠标滚轮", "Mouse wheel")
     }
 
     private val knob get() = 40f * density

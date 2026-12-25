@@ -48,7 +48,7 @@ struct DevicesView: View {
                 recentHostsSection
             }
         }
-        .navigationTitle("设备")
+        .navigationTitle(UulanL10n.tr("设备", "Devices"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -88,7 +88,7 @@ struct DevicesView: View {
                 Image(systemName: "network")
                     .foregroundStyle(.secondary)
                     .frame(width: 22)
-                TextField("IP 地址或 IP:端口（默认 47800）", text: $manualAddress)
+                TextField(UulanL10n.tr("IP 地址或 IP:端口（默认 47800）", "IP address or IP:port (default 47800)"), text: $manualAddress)
                     .keyboardType(.URL)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -107,9 +107,9 @@ struct DevicesView: View {
                     .frame(width: 22)
                 Group {
                     if showManualPassword {
-                        TextField("连接密码", text: $manualPassword)
+                        TextField(UulanL10n.tr("连接密码", "Password"), text: $manualPassword)
                     } else {
-                        SecureField("连接密码", text: $manualPassword)
+                        SecureField(UulanL10n.tr("连接密码", "Password"), text: $manualPassword)
                     }
                 }
                 .autocorrectionDisabled()
@@ -124,7 +124,7 @@ struct DevicesView: View {
                 .buttonStyle(.plain)
             }
 
-            Toggle("记住密码", isOn: $rememberManualPassword)
+            Toggle(UulanL10n.tr("记住密码", "Remember password"), isOn: $rememberManualPassword)
 
             Button {
                 appState.connect(
@@ -133,7 +133,7 @@ struct DevicesView: View {
                     rememberPassword: rememberManualPassword
                 )
             } label: {
-                Label("直连设备", systemImage: "play.fill")
+                Label(UulanL10n.tr("直连设备", "Connect"), systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -143,14 +143,14 @@ struct DevicesView: View {
                     || appState.isConnecting
             )
         } header: {
-            Text("手动直连")
+            Text(UulanL10n.tr("手动直连", "Direct Connect"))
         } footer: {
-            Text("仅限可信局域网直连，不经过中转服务器。")
+            Text(UulanL10n.tr("仅限可信局域网直连，不经过中转服务器。", "Direct connection on a trusted LAN with no relay server."))
         }
     }
 
     private var presetsSection: some View {
-        Section("连接预设") {
+        Section(UulanL10n.tr("连接预设", "Connection Presets")) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(ConnectionPreset.allCases) { preset in
@@ -194,12 +194,12 @@ struct DevicesView: View {
                 HStack(spacing: 10) {
                     if appState.isDiscovering {
                         ProgressView()
-                        Text("正在搜索局域网设备…")
+                        Text(UulanL10n.tr("正在搜索局域网设备…", "Searching for LAN devices…"))
                             .foregroundStyle(.secondary)
                     } else {
                         Image(systemName: "wifi")
                             .foregroundStyle(.secondary)
-                        Text("未发现局域网设备，请确认被控端已打开「允许被控」")
+                        Text(UulanL10n.tr("未发现局域网设备，请确认被控端已打开「允许被控」", "No LAN devices found. Ensure \"Allow remote control\" is enabled on the host."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -231,7 +231,7 @@ struct DevicesView: View {
                                         .font(.headline)
                                         .foregroundStyle(.primary)
                                     if saved != nil && !(saved?.password.isEmpty ?? true) {
-                                        Text("已记密码")
+                                        Text(UulanL10n.tr("已记密码", "Saved"))
                                             .font(.caption2)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
@@ -243,7 +243,7 @@ struct DevicesView: View {
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                                 if let mainDisp = host.displays.first(where: { $0.main }) ?? host.displays.first {
-                                    Text("\(mainDisp.width)×\(mainDisp.height)\(host.displays.count > 1 ? " 等 \(host.displays.count) 块屏" : "")")
+                                    Text("\(mainDisp.width)×\(mainDisp.height)\(host.displays.count > 1 ? UulanL10n.tr(" 等 \(host.displays.count) 块屏", " +\(host.displays.count - 1)") : "")")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -258,12 +258,12 @@ struct DevicesView: View {
                 }
             }
         } header: {
-            Text("局域网发现（UDP 47802）")
+            Text(UulanL10n.tr("局域网发现（UDP 47802）", "LAN Discovery (UDP 47802)"))
         }
     }
 
     private var recentHostsSection: some View {
-        Section("最近连接") {
+        Section(UulanL10n.tr("最近连接", "Recent")) {
             ForEach(appState.config.hosts) { item in
                 let discMatch = appState.discoveredHosts.first { $0.addr == item.addr && $0.port == item.port }
                 let native = discMatch?.displays.first(where: { $0.id == item.displayId })
@@ -304,11 +304,11 @@ struct DevicesView: View {
                             }
                             Spacer()
                             if !item.password.isEmpty {
-                                Text("一键直连")
+                                Text(UulanL10n.tr("一键直连", "Connect"))
                                     .font(.caption)
                                     .foregroundStyle(Color.accentColor)
                             } else {
-                                Text("需输密码")
+                                Text(UulanL10n.tr("需输密码", "Password"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -333,13 +333,13 @@ struct DevicesView: View {
                             .padding(6)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("调整参数连接")
+                    .accessibilityLabel(UulanL10n.tr("调整参数连接", "Connect with options"))
                 }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
                         appState.forgetHost(item)
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(UulanL10n.tr("删除", "Delete"), systemImage: "trash")
                     }
                 }
             }
@@ -375,33 +375,33 @@ private struct ConnectSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("目标设备") {
-                    LabeledContent("名称", value: target.title)
-                    LabeledContent("地址", value: target.port == 47800 ? target.address : "\(target.address):\(target.port)")
+                Section(UulanL10n.tr("目标设备", "Target Device")) {
+                    LabeledContent(UulanL10n.tr("名称", "Name"), value: target.title)
+                    LabeledContent(UulanL10n.tr("地址", "Address"), value: target.port == 47800 ? target.address : "\(target.address):\(target.port)")
                     if target.displays.count > 1 {
-                        Picker("显示器", selection: $selectedDisplayId) {
+                        Picker(UulanL10n.tr("显示器", "Display"), selection: $selectedDisplayId) {
                             ForEach(target.displays) { d in
-                                Text("\(d.name.isEmpty ? "显示器 \(d.id)" : d.name) (\(d.width)×\(d.height))")
+                                Text("\(d.name.isEmpty ? UulanL10n.tr("显示器 \(d.id)", "Display \(d.id)") : d.name) (\(d.width)×\(d.height))")
                                     .tag(d.id)
                             }
                         }
                     }
                 }
 
-                Section("认证") {
-                    SecureField("请输入被控端密码", text: $password)
+                Section(UulanL10n.tr("认证", "Authentication")) {
+                    SecureField(UulanL10n.tr("请输入被控端密码", "Enter host password"), text: $password)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    Toggle("记住密码", isOn: $rememberPassword)
+                    Toggle(UulanL10n.tr("记住密码", "Remember password"), isOn: $rememberPassword)
                 }
 
-                Section("本次连接画质") {
-                    Picker("帧率", selection: $settings.fps) {
+                Section(UulanL10n.tr("本次连接画质", "Session Quality")) {
+                    Picker(UulanL10n.tr("帧率", "Frame rate"), selection: $settings.fps) {
                         ForEach(UulanConnectionSettings.fpsChoices, id: \.self) { f in
                             Text("\(f) fps").tag(f)
                         }
                     }
-                    Picker("画质", selection: $settings.quality) {
+                    Picker(UulanL10n.tr("画质", "Quality"), selection: $settings.quality) {
                         ForEach(UulanQuality.allCases) { q in
                             Text(settings.qualityLabel(q, native: selectedNative)).tag(q)
                         }
@@ -409,7 +409,7 @@ private struct ConnectSheet: View {
                     if settings.quality == .custom {
                         VStack(alignment: .leading) {
                             HStack {
-                                Text("自定义码率")
+                                Text(UulanL10n.tr("自定义码率", "Custom bitrate"))
                                 Spacer()
                                 Text("\(settings.customMbps) Mbit/s")
                                     .foregroundStyle(.secondary)
@@ -427,42 +427,42 @@ private struct ConnectSheet: View {
                     }
                     let hevcAvail = hevcDecodeSupported()
                     let codecChoices = UulanCodecPref.allCases.filter { hevcAvail || $0 != .hevc }
-                    Picker("编码", selection: $settings.codec) {
+                    Picker(UulanL10n.tr("编码", "Codec"), selection: $settings.codec) {
                         ForEach(codecChoices) { c in
                             Text(c.label).tag(c)
                         }
                     }
                     let allow444 = hevc444Supported() && settings.codec != .h264
                     if allow444 {
-                        Toggle("4:4:4 清晰文字（办公/代码）", isOn: $settings.chroma444)
+                        Toggle(UulanL10n.tr("4:4:4 清晰文字（办公/代码）", "4:4:4 Clear Text (Office/Code)"), isOn: $settings.chroma444)
                     } else {
                         HStack {
-                            Text("4:4:4 清晰文字")
+                            Text(UulanL10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text"))
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(settings.codec == .h264 ? "仅 H.265 支持" : "本机不支持")
+                            Text(settings.codec == .h264 ? UulanL10n.tr("仅 H.265 支持", "Requires HEVC") : UulanL10n.tr("本机不支持", "Unsupported"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Toggle("声音", isOn: $settings.audio)
-                    Toggle("剪贴板同步", isOn: $settings.clipboard)
-                    Toggle("光标画进视频", isOn: $settings.cursorInVideo)
-                    Picker("传输分辨率上限", selection: $settings.maxResolution) {
+                    Toggle(UulanL10n.tr("声音", "Audio"), isOn: $settings.audio)
+                    Toggle(UulanL10n.tr("剪贴板同步", "Clipboard sync"), isOn: $settings.clipboard)
+                    Toggle(UulanL10n.tr("光标画进视频", "Render cursor in video"), isOn: $settings.cursorInVideo)
+                    Picker(UulanL10n.tr("传输分辨率上限", "Max stream resolution"), selection: $settings.maxResolution) {
                         ForEach(UulanResolution.allCases) { r in
                             Text(r.label).tag(r)
                         }
                     }
                 }
             }
-            .navigationTitle("连接到 \(target.title)")
+            .navigationTitle(UulanL10n.tr("连接到 \(target.title)", "Connect to \(target.title)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button(UulanL10n.tr("取消", "Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("连接") {
+                    Button(UulanL10n.tr("连接", "Connect")) {
                         let native = selectedNative
                         dismiss()
                         appState.connect(
@@ -491,7 +491,7 @@ private struct UpdateBannerSection: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(
-                        update.nightly ? "有新的测试版（\(update.version)）" : "uulan 有新版本 \(update.version)",
+                        update.nightly ? UulanL10n.tr("有新的测试版（\(update.version)）", "New nightly build (\(update.version))") : UulanL10n.tr("uulan 有新版本 \(update.version)", "uulan \(update.version) is available"),
                         systemImage: "arrow.down.circle.fill"
                     )
                     .font(.headline)
@@ -501,14 +501,14 @@ private struct UpdateBannerSection: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
-                        Button("前往下载") {
+                        Button(UulanL10n.tr("前往下载", "Download")) {
                             if let url = URL(string: update.url) { openURL(url) }
                         }
                         .buttonStyle(.borderedProminent)
-                        Button("稍后") { updates.dismiss() }
+                        Button(UulanL10n.tr("稍后", "Later")) { updates.dismiss() }
                             .buttonStyle(.bordered)
                         Spacer(minLength: 0)
-                        Button("跳过这个版本") { updates.skip() }
+                        Button(UulanL10n.tr("跳过这个版本", "Skip this version")) { updates.skip() }
                             .buttonStyle(.borderless)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -520,6 +520,11 @@ private struct UpdateBannerSection: View {
     }
 
     private func detail(_ u: AppUpdate) -> String {
+        if UulanL10n.isEn {
+            var s = "Current: \(AppVersion.forUpdateCheck)"
+            if !u.date.isEmpty { s += " (released \(u.date))" }
+            return s + ". " + UpdateText.howTo(u)
+        }
         var s = "当前是 \(AppVersion.forUpdateCheck)"
         if !u.date.isEmpty { s += "，新版 \(u.date) 发布" }
         return s + "。" + UpdateText.howTo(u)

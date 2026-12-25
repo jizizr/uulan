@@ -244,16 +244,26 @@ impl LoopCheck {
             })
             .unwrap_or_default();
         if let Some(ip) = ips.iter().find(|ip| discovery::is_this_computer(**ip)) {
-            return Some(format!(
-                "{ip} 是这台电脑自己的地址：连自己会让画面一层套一层地无限嵌套。请连接另一台电脑；\
-                 如果是以前保存的设备，它的地址可能已经变了，请在上方列表里重新选它"
-            ));
+            return Some(if uulan_core::i18n::is_en() {
+                format!(
+                    "{ip} is this computer's own address: connecting to yourself causes an infinite screen-in-screen loop. \
+                     Please connect to another computer. If this is a saved device, its IP may have changed—pick it from the list above."
+                )
+            } else {
+                format!(
+                    "{ip} 是这台电脑自己的地址：连自己会让画面一层套一层地无限嵌套。请连接另一台电脑；\
+                     如果是以前保存的设备，它的地址可能已经变了，请在上方列表里重新选它"
+                )
+            });
         }
         if self.same_name || self.peer.is_some_and(|p| ips.contains(&p)) {
-            let who = self.peer_name.clone().map_or_else(|| self.peer.map(|p| p.to_string()).unwrap_or_default(), |n| format!("「{n}」"));
-            return Some(format!(
-                "{who}正在控制这台电脑，再从这里连回它，两边画面会互相套住、无限嵌套。请先在任意一边断开那次控制"
-            ));
+            return Some(if uulan_core::i18n::is_en() {
+                let who = self.peer_name.clone().map_or_else(|| self.peer.map(|p| p.to_string()).unwrap_or_default(), |n| format!("\"{n}\""));
+                format!("{who} is currently controlling this computer. Connecting back to it would cause an infinite loop. Disconnect on either side first.")
+            } else {
+                let who = self.peer_name.clone().map_or_else(|| self.peer.map(|p| p.to_string()).unwrap_or_default(), |n| format!("「{n}」"));
+                format!("{who}正在控制这台电脑，再从这里连回它，两边画面会互相套住、无限嵌套。请先在任意一边断开那次控制")
+            });
         }
         None
     }
@@ -439,7 +449,11 @@ impl AppState {
             Msg::Tray(c) => self.tray(c, cx),
             Msg::Connect(req) => match self.session_for(&req.addr, req.port) {
                 Some(r) => {
-                    let text = format!("已经在控制 {}", r.name);
+                    let text = if uulan_core::i18n::is_en() {
+                        format!("Already controlling {}", r.name)
+                    } else {
+                        format!("已经在控制 {}", r.name)
+                    };
                     self.set_message(false, text);
                 }
                 None => self.start_session(req, true, None, cx),
@@ -573,7 +587,12 @@ impl AppState {
             let _ = tx.unbounded_send(Msg::UpdateInstall(final_stage));
         });
         if let Err(e) = spawned {
-            self.update.install = InstallStage::Error(format!("无法启动更新线程：{e}"));
+            let msg = if uulan_core::i18n::is_en() {
+                format!("Could not start update thread: {e}")
+            } else {
+                format!("无法启动更新线程：{e}")
+            };
+            self.update.install = InstallStage::Error(msg);
         }
         cx.notify();
     }
@@ -665,24 +684,38 @@ impl AppState {
     /// The app's side of the report: host switch, the last message, viewer settings (no passwords).
     fn diagnostics_text(&self) -> String {
         let v = &self.cfg.settings;
-        let mut s = format!(
-            "允许被控：{}，端口 {}\n控制设置：{:?} {} fps {:?} {:?} 4:4:4={}\n",
-            if self.host_on { "开" } else { "关" },
-            self.cfg.host.port,
-            v.max_resolution,
-            v.fps,
-            v.quality,
-            v.codec,
-            v.chroma_444
-        );
+        let en = uulan_core::i18n::is_en();
+        let mut s = if en {
+            format!(
+                "Allow remote control: {}, port {}\nViewer settings: {:?} {} fps {:?} {:?} 4:4:4={}\n",
+                if self.host_on { "on" } else { "off" },
+                self.cfg.host.port,
+                v.max_resolution,
+                v.fps,
+                v.quality,
+                v.codec,
+                v.chroma_444
+            )
+        } else {
+            format!(
+                "允许被控：{}，端口 {}\n控制设置：{:?} {} fps {:?} {:?} 4:4:4={}\n",
+                if self.host_on { "开" } else { "关" },
+                self.cfg.host.port,
+                v.max_resolution,
+                v.fps,
+                v.quality,
+                v.codec,
+                v.chroma_444
+            )
+        };
         if let Some(e) = &self.host_error {
-            s += &format!("被控端错误：{e}\n");
+            s += &if en { format!("Host error: {e}\n") } else { format!("被控端错误：{e}\n") };
         }
         if let Some(p) = &self.host_peer {
-            s += &format!("正在被控制：{p}\n");
+            s += &if en { format!("Controlled by: {p}\n") } else { format!("正在被控制：{p}\n") };
         }
         if let Some(m) = &self.message {
-            s += &format!("最近的提示：{}\n", m.text);
+            s += &if en { format!("Last message: {}\n", m.text) } else { format!("最近的提示：{}\n", m.text) };
         }
         s
     }
@@ -690,14 +723,20 @@ impl AppState {
     /// Connect button. `replaces`: the saved device the form was filled from (address, port).
     pub fn connect(&mut self, target: &str, password: &str, replaces: Option<(String, u16)>, cx: &mut Context<Self>) {
         let Some((addr, port)) = parse_target(target) else {
-            self.set_message(true, "请输入被控端的 IP 地址，或在上方选择设备");
+            self.set_message(true, uulan_core::i18n::tr(
+                "请输入被控端的 IP 地址，或在上方选择设备",
+                "Enter the host's IP address, or select a device above",
+            ));
             return;
         };
         if self.session_for(&addr, port).is_some() {
             return;
         }
         if password.is_empty() {
-            self.set_message(true, "请输入密码（被控端的「本机」页或菜单栏 / 托盘图标里可以看到）");
+            self.set_message(true, uulan_core::i18n::tr(
+                "请输入密码（被控端的「本机」页或菜单栏 / 托盘图标里可以看到）",
+                "Enter the password (shown on the host's Host page, menu bar, or tray icon)",
+            ));
             return;
         }
         let native = self.native_size(Some(&(addr.clone(), port)));
@@ -769,7 +808,14 @@ impl AppState {
                 self.message = None;
                 self.running.push(Running { id, ctl, addr, port, name, password, remember, started, replaces });
             }
-            Err(e) => self.set_message(true, format!("无法启动会话线程：{e}")),
+            Err(e) => {
+                let msg = if uulan_core::i18n::is_en() {
+                    format!("Could not start session thread: {e}")
+                } else {
+                    format!("无法启动会话线程：{e}")
+                };
+                self.set_message(true, msg);
+            }
         }
         cx.notify();
     }
@@ -851,11 +897,12 @@ impl AppState {
         }
         self.cfg.save();
         let others = !self.running.is_empty();
+        let en = uulan_core::i18n::is_en();
         self.message = Some(match end.error {
-            Some(e) if others => Message { error: true, text: format!("{}：{e}", r.name) },
+            Some(e) if others => Message { error: true, text: if en { format!("{}: {e}", r.name) } else { format!("{}：{e}", r.name) } },
             Some(e) => Message { error: true, text: e },
-            None if others => Message { error: false, text: format!("和 {} 的会话已结束", r.name) },
-            None => Message { error: false, text: "会话已结束".into() },
+            None if others => Message { error: false, text: if en { format!("Session with {} ended", r.name) } else { format!("和 {} 的会话已结束", r.name) } },
+            None => Message { error: false, text: uulan_core::i18n::tr("会话已结束", "Session ended").into() },
         });
         self.connected_seen = self.running.iter().filter(|r| r.connected()).count();
         self.session_epoch += 1;
@@ -960,7 +1007,14 @@ impl AppState {
     pub fn relaunch(&mut self, cx: &mut Context<Self>) {
         match crate::mac::spawn_relaunch() {
             Ok(()) => self.quit(cx),
-            Err(e) => self.set_message(true, format!("无法重新打开 uulan：{e}")),
+            Err(e) => {
+                let msg = if uulan_core::i18n::is_en() {
+                    format!("Could not reopen uulan: {e}")
+                } else {
+                    format!("无法重新打开 uulan：{e}")
+                };
+                self.set_message(true, msg);
+            }
         }
     }
 
@@ -1060,7 +1114,7 @@ impl AppState {
     pub fn local_addresses(&self) -> Vec<(String, &'static str)> {
         discovery::local_links()
             .into_iter()
-            .map(|(ip, kind)| (ip.to_string(), if kind == 1 { "有线" } else if kind == 2 { "Wi-Fi" } else { "" }))
+            .map(|(ip, kind)| (ip.to_string(), if kind == 1 { uulan_core::i18n::tr("有线", "Wired") } else if kind == 2 { "Wi-Fi" } else { "" }))
             .collect()
     }
 
@@ -1070,9 +1124,13 @@ impl AppState {
         let addr = match addrs.first() {
             Some(a) if port == DEFAULT_PORT => a.clone(),
             Some(a) => format!("{a}:{port}"),
-            None => "（无网络）".into(),
+            None => uulan_core::i18n::tr("（无网络）", "(no network)").into(),
         };
-        format!("uulan {}  地址 {}  密码 {}", self.platform.device_name, addr, self.cfg.host.password)
+        if uulan_core::i18n::is_en() {
+            format!("uulan {}  Address {}  Password {}", self.platform.device_name, addr, self.cfg.host.password)
+        } else {
+            format!("uulan {}  地址 {}  密码 {}", self.platform.device_name, addr, self.cfg.host.password)
+        }
     }
 }
 
@@ -1083,11 +1141,21 @@ mod tests {
     #[test]
     fn refuses_connections_that_loop_back() {
         let none = LoopCheck { peer: None, peer_name: None, same_name: false };
-        assert!(none.refuse("127.0.0.1", 47800).unwrap().contains("自己的地址"));
+        uulan_core::i18n::with_lang(uulan_core::i18n::Lang::Zh, || {
+            assert!(none.refuse("127.0.0.1", 47800).unwrap().contains("自己的地址"));
+        });
+        uulan_core::i18n::with_lang(uulan_core::i18n::Lang::En, || {
+            assert!(none.refuse("127.0.0.1", 47800).unwrap().contains("own address"));
+        });
         assert!(none.refuse("localhost", 47800).is_some());
         assert!(none.refuse("203.0.113.9", 47800).is_none());
         let controlled = LoopCheck { peer: Some("203.0.113.9".parse().unwrap()), peer_name: Some("MacMini".into()), same_name: false };
-        assert!(controlled.refuse("203.0.113.9", 47800).unwrap().contains("「MacMini」正在控制这台电脑"));
+        uulan_core::i18n::with_lang(uulan_core::i18n::Lang::Zh, || {
+            assert!(controlled.refuse("203.0.113.9", 47800).unwrap().contains("「MacMini」正在控制这台电脑"));
+        });
+        uulan_core::i18n::with_lang(uulan_core::i18n::Lang::En, || {
+            assert!(controlled.refuse("203.0.113.9", 47800).unwrap().contains("\"MacMini\" is currently controlling"));
+        });
         assert!(controlled.refuse("203.0.113.10", 47800).is_none());
         // The same computer on another of its addresses, known by name.
         let by_name = LoopCheck { same_name: true, ..controlled };

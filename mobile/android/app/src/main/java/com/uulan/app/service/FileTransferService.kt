@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import com.uulan.app.MainActivity
 import com.uulan.app.R
+import com.uulan.app.model.L10n
 
 class FileTransferService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -91,7 +92,7 @@ class FileTransferService : Service() {
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_transfer)
                 .setContentTitle(context.getString(R.string.transfer_notification_title))
-                .setContentText(detail.ifBlank { "正在传输文件…" })
+                .setContentText(detail.ifBlank { com.uulan.app.model.L10n.tr("正在传输文件…", "Transferring files…") })
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openIntent)

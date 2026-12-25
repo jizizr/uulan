@@ -1304,7 +1304,11 @@ pub fn describe() -> Vec<String> {
     let api = match load_api() {
         Ok(a) => a,
         Err(e) => {
-            out.push(format!("NVENC 12.x 不可用: {e:#}"));
+            out.push(if uulan_core::i18n::is_en() {
+                format!("NVENC 12.x unavailable: {e:#}")
+            } else {
+                format!("NVENC 12.x 不可用: {e:#}")
+            });
             return out;
         }
     };
@@ -1349,16 +1353,30 @@ pub fn describe() -> Vec<String> {
                             caps.push(format!("{label} (4:2:0{})", if c444 { ", 4:4:4 AYUV" } else { "" }));
                         }
                     }
-                    out.push(format!(
-                        "NVENC 12.x [驱动最高 {}.{} on {}]: {}",
-                        api.max_major,
-                        api.max_minor,
-                        adapter_name,
-                        if caps.is_empty() { "无可用编码格式".into() } else { caps.join(", ") }
-                    ));
+                    out.push(if uulan_core::i18n::is_en() {
+                        format!(
+                            "NVENC 12.x [driver max {}.{} on {}]: {}",
+                            api.max_major,
+                            api.max_minor,
+                            adapter_name,
+                            if caps.is_empty() { "no supported formats".into() } else { caps.join(", ") }
+                        )
+                    } else {
+                        format!(
+                            "NVENC 12.x [驱动最高 {}.{} on {}]: {}",
+                            api.max_major,
+                            api.max_minor,
+                            adapter_name,
+                            if caps.is_empty() { "无可用编码格式".into() } else { caps.join(", ") }
+                        )
+                    });
                 }
                 Err(e) => {
-                    out.push(format!("NVENC 12.x [{adapter_name}]: 打开会话失败 ({e:#})"));
+                    out.push(if uulan_core::i18n::is_en() {
+                        format!("NVENC 12.x [{adapter_name}]: failed to open session ({e:#})")
+                    } else {
+                        format!("NVENC 12.x [{adapter_name}]: 打开会话失败 ({e:#})")
+                    });
                 }
             }
         }

@@ -28,6 +28,7 @@ import com.uulan.app.media.VideoDecoder
 import com.uulan.app.model.AddressParser
 import com.uulan.app.model.AppConfig
 import com.uulan.app.model.DiscoveredHost
+import com.uulan.app.model.L10n
 import com.uulan.app.model.MobileControlPrefs
 import com.uulan.app.model.MobilePrefsStore
 import com.uulan.app.model.RemoteCombo
@@ -180,6 +181,9 @@ class SessionEngine private constructor(context: Context) {
         scope.launch {
             runCatching {
                 UulanNative.init(appContext.filesDir.absolutePath, downloadDir.absolutePath)
+                val sysEn = L10n.detectSystemIsEn()
+                L10n.setSystemIsEn(sysEn)
+                runCatching { UulanNative.setSystemLang(sysEn) }
                 cleanStagedSendFiles()
                 val loadedRaw = AppConfig.fromJsonString(UulanNative.configLoad())
                 val codecs = DeviceCodecs.inspect()
@@ -187,6 +191,8 @@ class SessionEngine private constructor(context: Context) {
                 if (loaded != loadedRaw) {
                     runCatching { UulanNative.configSave(loaded.toJsonString()) }
                 }
+                L10n.setLanguage(loaded.ui.language)
+                runCatching { UulanNative.setLanguage(loaded.ui.language.code) }
                 val hasImg = runCatching { UulanNative.hasPrivacyImage() }.getOrDefault(false)
                 _state.update { it.copy(config = loaded, codecSummary = codecs, hasPrivacyImage = hasImg) }
                 refreshDiscovery()
@@ -305,7 +311,12 @@ class SessionEngine private constructor(context: Context) {
     }
 
     fun updateUiConfig(transform: (UiConfig) -> UiConfig) {
-        val next = _state.value.config.copy(ui = transform(_state.value.config.ui))
+        val nextUi = transform(_state.value.config.ui)
+        if (nextUi.language != _state.value.config.ui.language) {
+            L10n.setLanguage(nextUi.language)
+            runCatching { UulanNative.setLanguage(nextUi.language.code) }
+        }
+        val next = _state.value.config.copy(ui = nextUi)
         saveConfig(next)
     }
 
@@ -402,11 +413,11 @@ class SessionEngine private constructor(context: Context) {
         presetSettings: StreamSettings? = null,
     ) {
         val parsed = AddressParser.parseHostPort(rawAddr) ?: run {
-            _state.update { it.copy(connectError = "地址格式无效，请使用 IP 或 IP:端口") }
+            _state.update { it.copy(connectError = L10n.tr("地址格式无效，请使用 IP 或 IP:端口", "Invalid address. Use IP or IP:port.")) }
             return
         }
         if (password.isEmpty()) {
-            _state.update { it.copy(connectError = "请输入连接密码") }
+            _state.update { it.copy(connectError = L10n.tr("请输入连接密码", "Enter the password")) }
             return
         }
         val baseSettings = sanitizeSettings(presetSettings ?: _state.value.config.settings)
@@ -506,7 +517,7 @@ class SessionEngine private constructor(context: Context) {
                     _state.update {
                         it.copy(
                             connecting = false,
-                            connectError = err.message ?: "连接失败",
+                            connectError = err.message ?: L10n.tr("连接失败", "Connection failed"),
                         )
                     }
                 },
@@ -578,7 +589,7 @@ class SessionEngine private constructor(context: Context) {
         val info = SessionInfo.fromJson(infoRaw) ?: run {
             UulanNative.netClose(handle)
             UulanNative.netFree(handle)
-            error("无法解析会话握手信息")
+            error(L10n.tr("无法解析会话握手信息", "Failed to parse session handshake"))
         }
         handle to info
     }
@@ -852,13 +863,13 @@ class SessionEngine private constructor(context: Context) {
                     )
                 }
                 if (!chroma444) {
-                    showNotice("对方已从 4:4:4 降级为 4:2:0")
+                    showNotice(L10n.tr("对方已从 4:4:4 降级为 4:2:0", "Host fell back from 4:4:4 to 4:2:0"))
                 }
             }
 
             UulanNative.EV_CLOSED -> {
                 if (intentionalClose || closingEpoch != epoch) return
-                val reason = data?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() } ?: "连接已断开"
+                val reason = data?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() } ?: L10n.tr("连接已断开", "Disconnected")
                 val retryRecommended = (a and UulanNative.CLOSE_RETRY_RECOMMENDED) != 0
                 val byHostBye = (a and UulanNative.CLOSE_BY_HOST_BYE) != 0
                 if (retryRecommended && !byHostBye) {
@@ -879,14 +890,14 @@ class SessionEngine private constructor(context: Context) {
         if (current.reconnecting) return
         val now = SystemClock.elapsedRealtime()
         if (lastAutoReconnectAtMs != 0L && now - lastAutoReconnectAtMs < 10_000L) {
-            disconnect("连接已断开：$reason")
+            disconnect(L10n.tr("连接已断开：$reason", "Disconnected: $reason"))
             return
         }
         lastAutoReconnectAtMs = now
         val rcEpoch = ++reconnectEpoch
         _state.update { s ->
             val sess = s.session ?: return@update s
-            s.copy(session = sess.copy(reconnecting = true, notice = "连接中断，正在重连…（$reason）"))
+            s.copy(session = sess.copy(reconnecting = true, notice = L10n.tr("连接中断，正在重连…（$reason）", "Connection lost, reconnecting… ($reason)")))
         }
 
         scope.launch {
@@ -894,7 +905,7 @@ class SessionEngine private constructor(context: Context) {
             val resume = teardownMediaAndNet(comingBack = true)
             if (reconnectEpoch != rcEpoch) return@launch
             val hevcAvail = _state.value.codecSummary?.hevcAvailable ?: DeviceCodecs.hasHardwareHevc()
-            var lastErr = "连接失败"
+            var lastErr = L10n.tr("连接失败", "Connection failed")
             for (attempt in 0 until 3) {
                 if (attempt > 0) delay(1000L)
                 if (reconnectEpoch != rcEpoch) return@launch
@@ -933,14 +944,14 @@ class SessionEngine private constructor(context: Context) {
                         combos = combos,
                         gameMode = current.gameMode,
                     )
-                    showNotice("已重新连接")
+                    showNotice(L10n.tr("已重新连接", "Reconnected"))
                     return@launch
                 }
-                lastErr = res.exceptionOrNull()?.message ?: "重连失败"
-                if (lastErr.contains("密码") || lastErr.contains("版本")) break
+                lastErr = res.exceptionOrNull()?.message ?: L10n.tr("重连失败", "Reconnect failed")
+                if (lastErr.contains("密码") || lastErr.contains("版本") || lastErr.contains("password", ignoreCase = true) || lastErr.contains("Incompatible")) break
             }
             if (reconnectEpoch == rcEpoch) {
-                disconnect("连接已断开：$reason\n重连失败：$lastErr")
+                disconnect(L10n.tr("连接已断开：$reason\n重连失败：$lastErr", "Disconnected: $reason\nReconnect failed: $lastErr"))
             }
         }
     }
@@ -964,8 +975,8 @@ class SessionEngine private constructor(context: Context) {
         newSettings: StreamSettings? = null,
         newDisplayId: Int? = null,
         newGameMode: Boolean? = null,
-        pendingNotice: String = "正在应用新设置…",
-        doneNotice: String = "已应用新设置",
+        pendingNotice: String = L10n.tr("正在应用新设置…", "Applying new settings…"),
+        doneNotice: String = L10n.tr("已应用新设置", "Settings applied"),
     ) {
         val current = _state.value.session ?: return
         if (current.reconnecting) return
@@ -1070,11 +1081,11 @@ class SessionEngine private constructor(context: Context) {
                                 combos = combos,
                                 gameMode = prevGameMode,
                             )
-                            showNotice("新设置无法生效，已恢复原设置")
+                            showNotice(L10n.tr("新设置无法生效，已恢复原设置", "New settings failed; reverted to previous settings"))
                         },
                         onFailure = { err ->
                             if (reconnectEpoch == rcEpoch) {
-                                disconnect(err.message ?: "重连失败")
+                                disconnect(err.message ?: L10n.tr("重连失败", "Reconnect failed"))
                             }
                         },
                     )
@@ -1093,8 +1104,8 @@ class SessionEngine private constructor(context: Context) {
         val label = displays[next].displayLabel(next)
         reconnectWith(
             newDisplayId = displays[next].id,
-            pendingNotice = "正在切换到 $label…",
-            doneNotice = "已切换到 $label",
+            pendingNotice = L10n.tr("正在切换到 $label…", "Switching to $label…"),
+            doneNotice = L10n.tr("已切换到 $label", "Switched to $label"),
         )
     }
 
@@ -1216,7 +1227,7 @@ class SessionEngine private constructor(context: Context) {
             val cur = s.session ?: return@update s
             s.copy(session = cur.copy(viewOnly = next))
         }
-        showNotice(if (next) "仅观看：不会操作对方电脑" else "已恢复操作")
+        showNotice(if (next) L10n.tr("仅观看：不会操作对方电脑", "View only: input is disabled") else L10n.tr("已恢复操作", "Control restored"))
     }
 
     fun sendKey(scancode: Int, down: Boolean) {
@@ -1246,7 +1257,7 @@ class SessionEngine private constructor(context: Context) {
         }
         val sess = _state.value.session ?: return
         if (!sess.settings.clipboard || !sess.info.clipboard) {
-            showNotice("请先开启剪贴板同步以输入中文/符号")
+            showNotice(L10n.tr("请先开启剪贴板同步以输入中文/符号", "Enable Clipboard sync first to type non-ASCII characters"))
             return
         }
         lastRemoteClipboardText = text
@@ -1303,7 +1314,7 @@ class SessionEngine private constructor(context: Context) {
         val sess = _state.value.session ?: return
         val h = handleRef.get()
         if (h == 0L) return
-        showNotice(if (sess.privacyOn) "正在关闭隐私屏…" else "正在开启隐私屏…")
+        showNotice(if (sess.privacyOn) L10n.tr("正在关闭隐私屏…", "Turning off Privacy Screen…") else L10n.tr("正在开启隐私屏…", "Turning on Privacy Screen…"))
         UulanNative.netPrivacyMode(h, if (sess.privacyOn) UulanNative.PRIVACY_MODE_OFF else UulanNative.PRIVACY_MODE_COVER)
     }
 
@@ -1312,7 +1323,7 @@ class SessionEngine private constructor(context: Context) {
         val sess = _state.value.session ?: return
         val h = handleRef.get()
         if (h == 0L) return
-        showNotice(if (sess.displaysOff) "正在恢复对方的显示器…" else "正在关闭对方的显示器（熄屏要几秒）…")
+        showNotice(if (sess.displaysOff) L10n.tr("正在恢复对方的显示器…", "Turning remote displays back on…") else L10n.tr("正在关闭对方的显示器（熄屏要几秒）…", "Turning off remote displays…"))
         UulanNative.netPrivacyMode(h, if (sess.displaysOff) UulanNative.PRIVACY_MODE_OFF else UulanNative.PRIVACY_MODE_DISPLAYS_OFF)
     }
 
@@ -1359,12 +1370,12 @@ class SessionEngine private constructor(context: Context) {
                 out.toByteArray()
             }.getOrNull()
             if (jpeg == null || jpeg.isEmpty()) {
-                val msg = "读取图片失败，请选择其他图片"
+                val msg = L10n.tr("读取图片失败，请选择其他图片", "Failed to read image; choose another file")
                 _state.update { it.copy(privacyImageMessage = msg) }
                 showNotice(msg)
                 return@launch
             }
-            val err = runCatching { UulanNative.setPrivacyImage(jpeg) }.getOrElse { "保存图片失败" }
+            val err = runCatching { UulanNative.setPrivacyImage(jpeg) }.getOrElse { L10n.tr("保存图片失败", "Failed to save image") }
             if (err != null) {
                 _state.update { it.copy(privacyImageMessage = err) }
                 showNotice(err)
@@ -1373,14 +1384,14 @@ class SessionEngine private constructor(context: Context) {
             _state.update { it.copy(hasPrivacyImage = true, privacyImageMessage = null) }
             val h = handleRef.get()
             if (h != 0L) UulanNative.netSyncPrivacyImage(h)
-            showNotice("隐私屏图片已更新（开启隐私屏时将在对方电脑显示）")
+            showNotice(L10n.tr("隐私屏图片已更新（开启隐私屏时将在对方电脑显示）", "Privacy screen image updated (will show on remote when Privacy Screen is on)"))
         }
     }
 
     /** Clears the viewer's privacy-screen picture (back to black) and syncs to the host. */
     fun clearPrivacyImage() {
         scope.launch {
-            val err = runCatching { UulanNative.setPrivacyImage(null) }.getOrElse { "清除图片失败" }
+            val err = runCatching { UulanNative.setPrivacyImage(null) }.getOrElse { L10n.tr("清除图片失败", "Failed to clear image") }
             if (err != null) {
                 _state.update { it.copy(privacyImageMessage = err) }
                 showNotice(err)
@@ -1389,7 +1400,7 @@ class SessionEngine private constructor(context: Context) {
             _state.update { it.copy(hasPrivacyImage = false, privacyImageMessage = null) }
             val h = handleRef.get()
             if (h != 0L) UulanNative.netSyncPrivacyImage(h)
-            showNotice("隐私屏已恢复为黑屏")
+            showNotice(L10n.tr("隐私屏已恢复为黑屏", "Privacy screen reset to black"))
         }
     }
 
@@ -1399,15 +1410,15 @@ class SessionEngine private constructor(context: Context) {
         if (!sess.settings.cursorInVideo) {
             reconnectWith(
                 newGameMode = next,
-                pendingNotice = if (next) "正在开启游戏模式…" else "正在关闭游戏模式…",
-                doneNotice = if (next) "已开启游戏模式" else "已关闭游戏模式",
+                pendingNotice = if (next) L10n.tr("正在开启游戏模式…", "Enabling Game Mode…") else L10n.tr("正在关闭游戏模式…", "Disabling Game Mode…"),
+                doneNotice = if (next) L10n.tr("已开启游戏模式", "Game Mode enabled") else L10n.tr("已关闭游戏模式", "Game Mode disabled"),
             )
         } else {
             _state.update { s ->
                 val cur = s.session ?: return@update s
                 s.copy(session = cur.copy(gameMode = next))
             }
-            showNotice(if (next) "已开启游戏模式" else "已关闭游戏模式")
+            showNotice(if (next) L10n.tr("已开启游戏模式", "Game Mode enabled") else L10n.tr("已关闭游戏模式", "Game Mode disabled"))
         }
     }
 
@@ -1467,7 +1478,7 @@ class SessionEngine private constructor(context: Context) {
         lastRemoteClipboardText = text
         scope.launch {
             UulanNative.netClipboard(h, text)
-            showNotice("已发送剪贴板文本")
+            showNotice(L10n.tr("已发送剪贴板文本", "Clipboard text sent"))
         }
     }
 
@@ -1477,7 +1488,7 @@ class SessionEngine private constructor(context: Context) {
         scope.launch {
             if (!ensureFileConnection()) return@launch
             UulanNative.netFilePull(h)
-            if (!quiet) showNotice("正在接收对方复制的文件…")
+            if (!quiet) showNotice(L10n.tr("正在接收对方复制的文件…", "Receiving copied files from remote…"))
         }
     }
 
@@ -1498,7 +1509,7 @@ class SessionEngine private constructor(context: Context) {
             UulanNative.netClipboardFiles(h, json)
         } else {
             UulanNative.netWithdrawClipboardFiles(h)
-            showNotice("图片太大，没有同步到对方")
+            showNotice(L10n.tr("图片太大，没有同步到对方", "Image is too large to sync"))
         }
     }
 
@@ -1534,7 +1545,7 @@ class SessionEngine private constructor(context: Context) {
                     lastClipImageUri = uri
                     runCatching {
                         clipboardManager?.setPrimaryClip(ClipData.newUri(appContext.contentResolver, "uulan", uri))
-                        showNotice("已复制对方的图片，可直接粘贴")
+                        showNotice(L10n.tr("已复制对方的图片，可直接粘贴", "Remote image copied to clipboard"))
                     }
                 }
             }
@@ -1543,9 +1554,9 @@ class SessionEngine private constructor(context: Context) {
         val total = if (o.isNull("total")) -1L else o.optLong("total", -1L)
         if (total in 0..AUTO_RECEIVE_LIMIT) {
             pullRemoteClipboardFiles(quiet = true)
-            showNotice("正在接收对方复制的$label…")
+            showNotice(L10n.tr("正在接收对方复制的$label…", "Receiving copied $label from remote…"))
         } else {
-            showNotice("对方复制了$label（较大），可在「文件 › 接收对方复制的文件」中接收")
+            showNotice(L10n.tr("对方复制了$label（较大），可在「文件 › 接收对方复制的文件」中接收", "Remote copied $label (large). Receive it from Files › Receive copied files."))
         }
     }
 
@@ -1566,8 +1577,8 @@ class SessionEngine private constructor(context: Context) {
 
     suspend fun listRemoteDir(path: String, showHidden: Boolean = false): RemoteDirListing {
         val vid = activeViewerId
-        if (vid == 0L) return RemoteDirListing(error = "会话未连接")
-        if (!ensureFileConnection()) return RemoteDirListing(error = "无法建立文件连接")
+        if (vid == 0L) return RemoteDirListing(error = L10n.tr("会话未连接", "Not connected"))
+        if (!ensureFileConnection()) return RemoteDirListing(error = L10n.tr("无法建立文件连接", "Failed to open file link"))
         val raw = UulanNative.filesListDir(vid, path, showHidden)
         return RemoteFileEntryListing.parse(raw)
     }
@@ -1579,9 +1590,9 @@ class SessionEngine private constructor(context: Context) {
             val vid = activeViewerId
             val arr = JSONArray().apply { paths.forEach { put(it) } }.toString()
             if (UulanNative.filesDownload(vid, arr)) {
-                showNotice("已开始下载到 ${downloadFolderLabel()}")
+                showNotice(L10n.tr("已开始下载到 ${downloadFolderLabel()}", "Downloading to ${downloadFolderLabel()}"))
             } else {
-                showNotice("下载请求失败")
+                showNotice(L10n.tr("下载请求失败", "Download request failed"))
             }
         }
     }
@@ -1590,7 +1601,10 @@ class SessionEngine private constructor(context: Context) {
         if (uris.isEmpty()) return
         scope.launch {
             if (!ensureFileConnection()) return@launch
-            showNotice(if (uris.size == 1) "正在准备发送文件…" else "正在准备发送 ${uris.size} 个文件…")
+            showNotice(
+                if (uris.size == 1) L10n.tr("正在准备发送文件…", "Preparing file to send…")
+                else L10n.tr("正在准备发送 ${uris.size} 个文件…", "Preparing ${uris.size} files to send…"),
+            )
             val stageRoot = File(appContext.cacheDir, "uulan-send/${UUID.randomUUID()}").apply { mkdirs() }
             val stagedPaths = ArrayList<String>()
             uris.forEachIndexed { idx, uri ->
@@ -1608,15 +1622,15 @@ class SessionEngine private constructor(context: Context) {
             }
             if (stagedPaths.isEmpty()) {
                 stageRoot.deleteRecursively()
-                showNotice("无法读取所选文件")
+                showNotice(L10n.tr("无法读取所选文件", "Unable to read selected files"))
                 return@launch
             }
             val arr = JSONArray().apply { stagedPaths.forEach { put(it) } }.toString()
             if (UulanNative.filesSend(activeViewerId, arr)) {
-                showNotice("正在发送 ${stagedPaths.size} 个文件…")
+                showNotice(L10n.tr("正在发送 ${stagedPaths.size} 个文件…", "Sending ${stagedPaths.size} files…"))
             } else {
                 stageRoot.deleteRecursively()
-                showNotice("发送文件失败")
+                showNotice(L10n.tr("发送文件失败", "Failed to send files"))
             }
         }
     }
@@ -1650,7 +1664,7 @@ class SessionEngine private constructor(context: Context) {
         return if (downloadDir.absolutePath == public.absolutePath) {
             "Download/uulan"
         } else {
-            "应用下载目录（路径见「关于」页）"
+            L10n.tr("应用下载目录（路径见「关于」页）", "App downloads folder (see About)")
         }
     }
 

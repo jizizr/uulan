@@ -1,0 +1,2 @@
+"INTEL_TITLE" = "This installer is for Intel Macs";
+"INTEL_MESSAGE" = "This Mac has Apple silicon. Please download uulan-macos-arm64.pkg instead.";

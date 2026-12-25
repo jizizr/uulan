@@ -88,10 +88,10 @@ pub fn all() -> Vec<Display> {
                 out.push(Display {
                     id,
                     name: match &m {
-                        Some(m) if super::vdisplay::is_ours(&m.adapter_id) => "uulan 虚拟显示器".into(),
+                        Some(m) if super::vdisplay::is_ours(&m.adapter_id) => uulan_core::i18n::tr("uulan 虚拟显示器", "uulan Virtual Display").into(),
                         Some(m) if !m.name.is_empty() => m.name.clone(),
-                        Some(m) if m.virt => "虚拟显示器".into(),
-                        _ => format!("显示器 {id}"),
+                        Some(m) if m.virt => uulan_core::i18n::tr("虚拟显示器", "Virtual Display").into(),
+                        _ => if uulan_core::i18n::is_en() { format!("Display {id}") } else { format!("显示器 {id}") },
                     },
                     virt: m.as_ref().is_some_and(|m| m.virt),
                     gone: m.as_ref().is_some_and(|m| m.gone),
@@ -343,19 +343,35 @@ pub fn describe() -> Vec<String> {
         let name = unsafe { target_name(&p) };
         let path = name.map(|n| wide(&n.monitorDevicePath));
         let (adapter, virt) = device_of(&p, path.as_deref().unwrap_or_default());
-        format!(
-            "{} {}{}，{}，在 {adapter}",
-            name.map_or("（查不到）".into(), |n| format!("\"{}\"", wide(&n.monitorFriendlyDeviceName))),
-            if on { "在桌面上" } else { "接着，不在桌面上" },
-            if path.as_deref().is_some_and(unplugged) {
-                "（其实已经拔掉）"
-            } else if virt {
-                "（虚拟显示器）"
-            } else {
-                ""
-            },
-            path.as_deref().map(instance_of).filter(|p| !p.is_empty()).unwrap_or("没有设备路径".into()),
-        )
+        if uulan_core::i18n::is_en() {
+            format!(
+                "{} {}{}, {}, on {adapter}",
+                name.map_or("(unknown)".into(), |n| format!("\"{}\"", wide(&n.monitorFriendlyDeviceName))),
+                if on { "active on desktop" } else { "connected, not on desktop" },
+                if path.as_deref().is_some_and(unplugged) {
+                    " (unplugged)"
+                } else if virt {
+                    " (virtual display)"
+                } else {
+                    ""
+                },
+                path.as_deref().map(instance_of).filter(|p| !p.is_empty()).unwrap_or("no device path".into()),
+            )
+        } else {
+            format!(
+                "{} {}{}，{}，在 {adapter}",
+                name.map_or("（查不到）".into(), |n| format!("\"{}\"", wide(&n.monitorFriendlyDeviceName))),
+                if on { "在桌面上" } else { "接着，不在桌面上" },
+                if path.as_deref().is_some_and(unplugged) {
+                    "（其实已经拔掉）"
+                } else if virt {
+                    "（虚拟显示器）"
+                } else {
+                    ""
+                },
+                path.as_deref().map(instance_of).filter(|p| !p.is_empty()).unwrap_or("没有设备路径".into()),
+            )
+        }
     });
     all.collect()
 }

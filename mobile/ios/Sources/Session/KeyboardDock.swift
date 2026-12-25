@@ -62,8 +62,8 @@ struct KeyboardDock: View {
 
     private var tabs: some View {
         HStack(spacing: 18) {
-            tab("输入法", .ime)
-            tab("快捷键", .shortcuts)
+            tab(UulanL10n.tr("输入法", "IME"), .ime)
+            tab(UulanL10n.tr("快捷键", "Shortcuts"), .shortcuts)
         }
     }
 
@@ -100,7 +100,7 @@ struct KeyboardDock: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("收起键盘")
+        .accessibilityLabel(UulanL10n.tr("收起键盘", "Hide keyboard"))
     }
 
     // MARK: Keys

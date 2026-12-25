@@ -7,6 +7,7 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.view.Surface
+import com.uulan.app.model.L10n
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
@@ -355,11 +356,11 @@ object DeviceCodecs {
         val hevcHw = Decoders.hardware(hevcEntries)
 
         fun maxSupport(mime: String, codecName: String?): String {
-            if (codecName == null) return "仅软件解码"
+            if (codecName == null) return com.uulan.app.model.L10n.tr("仅软件解码", "Software only")
             val info = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
-                .firstOrNull { !it.isEncoder && it.name == codecName } ?: return "未知"
+                .firstOrNull { !it.isEncoder && it.name == codecName } ?: return com.uulan.app.model.L10n.tr("未知", "Unknown")
             val vc = runCatching { info.getCapabilitiesForType(mime).videoCapabilities }.getOrNull()
-                ?: return "未知"
+                ?: return com.uulan.app.model.L10n.tr("未知", "Unknown")
             for ((w, h) in Decoders.REAL_TIME_SIZES) {
                 for (fps in listOf(120.0, 60.0)) {
                     if (vc.areSizeAndRateSupported(w, h, fps)) {
@@ -367,7 +368,7 @@ object DeviceCodecs {
                     }
                 }
             }
-            return "1080p 以下"
+            return com.uulan.app.model.L10n.tr("1080p 以下", "Below 1080p")
         }
 
         return DeviceCodecSummary(

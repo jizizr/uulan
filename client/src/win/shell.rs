@@ -63,11 +63,16 @@ pub fn browse_places(token: Option<HANDLE>) -> Vec<uulan_core::files::DirEntry> 
         s.filter(|s| !s.is_empty()).map(PathBuf::from)
     };
     let mut out = Vec::new();
+    let tr = uulan_core::i18n::tr;
     if let Some(home) = known(&FOLDERID_Profile) {
-        let name = home.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "主文件夹".into());
+        let name = home.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| tr("主文件夹", "Home").into());
         out.extend(place(&name, &home, EntryKind::Place));
     }
-    for (name, id) in [("桌面", &FOLDERID_Desktop), ("文档", &FOLDERID_Documents), ("下载", &FOLDERID_Downloads)] {
+    for (name, id) in [
+        (tr("桌面", "Desktop"), &FOLDERID_Desktop),
+        (tr("文档", "Documents"), &FOLDERID_Documents),
+        (tr("下载", "Downloads"), &FOLDERID_Downloads),
+    ] {
         if let Some(p) = known(id) {
             out.extend(place(name, &p, EntryKind::Place));
         }
@@ -83,11 +88,11 @@ pub fn browse_places(token: Option<HANDLE>) -> Vec<uulan_core::files::DirEntry> 
         // DRIVE_REMOVABLE 2, DRIVE_FIXED 3, DRIVE_REMOTE 4, DRIVE_CDROM 5, DRIVE_RAMDISK 6
         let kind = unsafe { GetDriveTypeW(&wroot) };
         let default = match kind {
-            2 => "可移动磁盘",
-            3 => "本地磁盘",
-            4 => "网络驱动器",
-            5 => "光驱",
-            6 => "RAM 磁盘",
+            2 => tr("可移动磁盘", "Removable Disk"),
+            3 => tr("本地磁盘", "Local Disk"),
+            4 => tr("网络驱动器", "Network Drive"),
+            5 => tr("光驱", "CD Drive"),
+            6 => tr("RAM 磁盘", "RAM Disk"),
             _ => continue,
         };
         let mut label = [0u16; 261];
@@ -257,8 +262,12 @@ pub fn pick_image(owner: HWND, title: &str) -> Option<PathBuf> {
         if let Ok(o) = dlg.GetOptions() {
             let _ = dlg.SetOptions(o | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
         }
+        let filter_name = HSTRING::from(uulan_core::i18n::tr(
+            "图片（PNG / JPEG / BMP / GIF / TIFF）",
+            "Images (PNG / JPEG / BMP / GIF / TIFF)",
+        ));
         let spec = windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC {
-            pszName: windows::core::w!("图片（PNG / JPEG / BMP / GIF / TIFF）"),
+            pszName: windows::core::PCWSTR(filter_name.as_ptr()),
             pszSpec: windows::core::w!("*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff"),
         };
         let _ = dlg.SetFileTypes(&[spec]);

@@ -14,16 +14,16 @@ enum PanelPage: Hashable {
 
     var title: String {
         switch self {
-        case .display: return "显示"
-        case .superScreen: return "超级屏"
-        case .codec: return "编码"
-        case .resolution: return "传输分辨率上限"
-        case .security: return "安全"
-        case .input: return "鼠标与键盘"
-        case .more: return "更多"
-        case .files: return "文件传输"
-        case .network: return "网络状态"
-        case .toolbar: return "自动隐藏工具栏"
+        case .display: return UulanL10n.tr("显示", "Display")
+        case .superScreen: return UulanL10n.tr("超级屏", "Super Screen")
+        case .codec: return UulanL10n.tr("编码", "Codec")
+        case .resolution: return UulanL10n.tr("传输分辨率上限", "Max resolution")
+        case .security: return UulanL10n.tr("安全", "Security")
+        case .input: return UulanL10n.tr("鼠标与键盘", "Mouse & Keyboard")
+        case .more: return UulanL10n.tr("更多", "More")
+        case .files: return UulanL10n.tr("文件传输", "File transfer")
+        case .network: return UulanL10n.tr("网络状态", "Network")
+        case .toolbar: return UulanL10n.tr("自动隐藏工具栏", "Auto-hide toolbar")
         }
     }
 }
@@ -104,7 +104,7 @@ struct SessionPanel: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("返回")
+                .accessibilityLabel(UulanL10n.tr("返回", "Back"))
                 Spacer()
             }
         }
@@ -118,9 +118,9 @@ struct SessionPanel: View {
     private var statusLine: some View {
         let (symbol, text, tint): (String, String, Color) = {
             switch viewModel.privacyState {
-            case P.privacyOn: return ("checkmark.shield.fill", "隐私屏已开启，对方屏幕看不到操作", Color.green)
-            case P.privacyDisplaysOff: return ("checkmark.shield.fill", "对方屏幕已熄灭", Color.green)
-            default: return ("exclamationmark.shield.fill", "对方屏幕能看到你的操作", Color.orange)
+            case P.privacyOn: return ("checkmark.shield.fill", UulanL10n.tr("隐私屏已开启，对方屏幕看不到操作", "Privacy Screen is on; remote screen is hidden"), Color.green)
+            case P.privacyDisplaysOff: return ("checkmark.shield.fill", UulanL10n.tr("对方屏幕已熄灭", "Remote display is off"), Color.green)
+            default: return ("exclamationmark.shield.fill", UulanL10n.tr("对方屏幕能看到你的操作", "Remote screen is visible"), Color.orange)
             }
         }()
         return Button { go(.security) } label: {
@@ -144,36 +144,36 @@ struct SessionPanel: View {
     @ViewBuilder private var root: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                PanelTile(symbol: "power", title: "退出远控", tint: PanelStyle.danger) {
+                PanelTile(symbol: "power", title: UulanL10n.tr("退出远控", "Disconnect"), tint: PanelStyle.danger) {
                     viewModel.showControlPanel = false
                     viewModel.disconnect()
                 }
                 if ScreenOrientation.canRotate {
-                    PanelTile(symbol: "rectangle.landscape.rotate", title: "旋转屏幕") {
+                    PanelTile(symbol: "rectangle.landscape.rotate", title: UulanL10n.tr("旋转屏幕", "Rotate")) {
                         ScreenOrientation.rotate()
                     }
                 }
                 PanelTile(
                     symbol: viewModel.settings.audio ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                    title: "声音",
+                    title: UulanL10n.tr("声音", "Audio"),
                     active: viewModel.settings.audio,
                     enabled: !viewModel.isReconnecting
                 ) { viewModel.toggleAudio() }
-                PanelTile(symbol: "eye", title: "仅观看", active: viewModel.viewOnly) {
+                PanelTile(symbol: "eye", title: UulanL10n.tr("仅观看", "View only"), active: viewModel.viewOnly) {
                     viewModel.toggleViewOnly()
                 }
                 fitTile
-                PanelTile(symbol: "arrow.clockwise", title: "刷新画面") { viewModel.requestKeyframe() }
+                PanelTile(symbol: "arrow.clockwise", title: UulanL10n.tr("刷新画面", "Refresh")) { viewModel.requestKeyframe() }
             }
             .padding(.horizontal, 12)
         }
         .padding(.horizontal, -12)
 
-        PanelHeading(text: "操作")
+        PanelHeading(text: UulanL10n.tr("操作", "Controls"))
         PanelCard {
             PanelToggle(
-                title: "游戏模式",
-                note: "指针锁在对方画面里，适合转视角的游戏",
+                title: UulanL10n.tr("游戏模式", "Game Mode"),
+                note: UulanL10n.tr("指针锁在对方画面里，适合转视角的游戏", "Locks pointer for camera-look games"),
                 enabled: !viewModel.isReconnecting,
                 isOn: viewModel.gameMode
             ) { viewModel.toggleGameMode() }
@@ -189,23 +189,23 @@ struct SessionPanel: View {
             }
             .padding(10)
             if viewModel.inputMode == .trackpad {
-                PanelToggle(title: "显示鼠标按键", isOn: viewModel.mobilePrefs.showMouseButtons) {
+                PanelToggle(title: UulanL10n.tr("显示鼠标按键", "Show mouse buttons"), isOn: viewModel.mobilePrefs.showMouseButtons) {
                     viewModel.mobilePrefs.showMouseButtons.toggle()
                 }
             }
         }
         PanelCard {
-            PanelRow(title: "显示") { go(.display) }
-            PanelRow(title: "安全") { go(.security) }
-            PanelRow(title: "鼠标与键盘") { go(.input) }
-            PanelRow(title: "更多") { go(.more) }
+            PanelRow(title: UulanL10n.tr("显示", "Display")) { go(.display) }
+            PanelRow(title: UulanL10n.tr("安全", "Security")) { go(.security) }
+            PanelRow(title: UulanL10n.tr("鼠标与键盘", "Mouse & Keyboard")) { go(.input) }
+            PanelRow(title: UulanL10n.tr("更多", "More")) { go(.more) }
         }
     }
 
     private var fitTile: some View {
         PanelTile(
             symbol: viewModel.isZoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-            title: viewModel.isZoomed ? "完整显示" : "铺满屏幕"
+            title: viewModel.isZoomed ? UulanL10n.tr("完整显示", "Fit") : UulanL10n.tr("铺满屏幕", "Fill")
         ) {
             if viewModel.isZoomed { viewModel.onShowWhole?() } else { viewModel.onFillScreen?() }
         }
@@ -232,16 +232,16 @@ struct SessionPanel: View {
         let ready = !viewModel.isReconnecting
         let custom = s.quality == .custom
 
-        PanelHeading(text: "帧率与画质")
+        PanelHeading(text: UulanL10n.tr("帧率与画质", "Frame rate & Quality"))
         PanelCard {
             VStack(spacing: 8) {
                 PanelSegments(
-                    options: UulanConnectionSettings.fpsChoices.map { .init(value: $0, title: "\($0)帧") },
+                    options: UulanConnectionSettings.fpsChoices.map { .init(value: $0, title: UulanL10n.tr("\($0)帧", "\($0)")) },
                     selection: s.fps,
                     enabled: ready
                 ) { f in change { $0.fps = f } }
                 PanelSegments(
-                    options: [.init(value: false, title: "预设画质"), .init(value: true, title: "自定义码率")],
+                    options: [.init(value: false, title: UulanL10n.tr("预设画质", "Preset")), .init(value: true, title: UulanL10n.tr("自定义码率", "Custom"))],
                     selection: custom,
                     enabled: ready
                 ) { on in change { $0.quality = on ? .custom : .ultra } }
@@ -258,7 +258,7 @@ struct SessionPanel: View {
             .padding(10)
             if custom {
                 PanelSlider(
-                    title: "码率上限",
+                    title: UulanL10n.tr("码率上限", "Bitrate limit"),
                     value: Double(s.customMbps),
                     range: 2...400,
                     step: 2,
@@ -266,45 +266,52 @@ struct SessionPanel: View {
                 ) { v in change { $0.customMbps = Int(v) } }
                     .disabled(!ready)
             }
-            PanelNote(text: "用流量时最多约 \(Int((Double(mbps(s.quality)) * 60 / 8).rounded())) MB/分钟，画面不动时少得多")
+            let mbMin = Int((Double(mbps(s.quality)) * 60 / 8).rounded())
+            PanelNote(text: UulanL10n.tr(
+                "用流量时最多约 \(mbMin) MB/分钟，画面不动时少得多",
+                "Up to ~\(mbMin) MB/min on continuous motion; much less when idle"
+            ))
                 .padding(.horizontal, 14)
                 .padding(.bottom, 10)
         }
 
         if viewModel.info.displays.count > 0 {
-            PanelHeading(text: "多显示屏管理")
+            PanelHeading(text: UulanL10n.tr("多显示屏管理", "Displays"))
             PanelCard {
                 ForEach(viewModel.info.displays) { d in
                     PanelChoice(
                         title: viewModel.displayLabel(d.id),
-                        detail: "\(d.width)×\(d.height)\(d.main ? " · 主屏" : "")",
+                        detail: "\(d.width)×\(d.height)\(d.main ? UulanL10n.tr(" · 主屏", " · Primary") : "")",
                         chosen: d.id == viewModel.info.displayId,
                         enabled: ready
                     ) { viewModel.switchDisplay(to: d.id) }
                 }
                 if viewModel.can(P.capSuperScreen), !superScreens.isEmpty {
-                    PanelRow(title: "超级屏", value: viewModel.superScreen >= 0 ? "已开启" : "关闭") { go(.superScreen) }
+                    PanelRow(title: UulanL10n.tr("超级屏", "Super Screen"), value: viewModel.superScreen >= 0 ? UulanL10n.tr("已开启", "On") : UulanL10n.tr("关闭", "Off")) { go(.superScreen) }
                 }
             }
         }
 
-        PanelHeading(text: "画面")
+        PanelHeading(text: UulanL10n.tr("画面", "Video"))
         PanelCard {
-            PanelRow(title: "传输分辨率上限", value: s.maxResolution.shortLabel) { go(.resolution) }
-            PanelRow(title: "编码", value: s.codec.label) { go(.codec) }
+            PanelRow(title: UulanL10n.tr("传输分辨率上限", "Max resolution"), value: s.maxResolution.shortLabel) { go(.resolution) }
+            PanelRow(title: UulanL10n.tr("编码", "Codec"), value: s.codec.label) { go(.codec) }
             PanelToggle(
-                title: "4:4:4 清晰文字",
-                note: !hevc444Supported() ? "这台设备不能硬件解码" : (s.codec == .h264 ? "要用 HEVC 编码" : "小字和彩色文字更清楚，码率更高"),
+                title: UulanL10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text"),
+                note: !hevc444Supported() ? UulanL10n.tr("这台设备不能硬件解码", "No HW decode on this device") : (s.codec == .h264 ? UulanL10n.tr("要用 HEVC 编码", "Requires HEVC") : UulanL10n.tr("小字和彩色文字更清楚，码率更高", "Sharper small & colored text; higher bitrate")),
                 enabled: ready && hevc444Supported() && s.codec != .h264,
                 isOn: s.chroma444
             ) { viewModel.toggleChroma444() }
             PanelToggle(
-                title: "光标画进视频",
+                title: UulanL10n.tr("光标画进视频", "Render cursor in video"),
                 enabled: ready,
                 isOn: s.cursorInVideo
             ) { viewModel.toggleCursorInVideo() }
         }
-        PanelNote(text: "画面按手机屏幕的大小传，放大后自动换成更清楚的一档，不用手动调分辨率。")
+        PanelNote(text: UulanL10n.tr(
+            "画面按手机屏幕的大小传，放大后自动换成更清楚的一档，不用手动调分辨率。",
+            "Video scales to device size automatically and sharpens when zoomed in."
+        ))
             .padding(.horizontal, 4)
     }
 
@@ -313,7 +320,10 @@ struct SessionPanel: View {
     }
 
     @ViewBuilder private var superScreen: some View {
-        PanelNote(text: "对方的窗口集中到一块选定大小的虚拟显示器上，实体显示器不出画面。再点一次恢复。")
+        PanelNote(text: UulanL10n.tr(
+            "对方的窗口集中到一块选定大小的虚拟显示器上，实体显示器不出画面。再点一次恢复。",
+            "Moves remote windows onto a virtual display and blanks physical screens. Tap again to restore."
+        ))
             .padding(.horizontal, 4)
         PanelCard {
             ForEach(superScreens, id: \.index) { i, label in
@@ -329,7 +339,7 @@ struct SessionPanel: View {
             ForEach(UulanCodecPref.allCases.filter { $0 != .hevc || hevcDecodeSupported() }) { c in
                 PanelChoice(
                     title: c.label,
-                    detail: c == .auto ? "两边都支持时用 HEVC" : nil,
+                    detail: c == .auto ? UulanL10n.tr("两边都支持时用 HEVC", "Uses HEVC when supported") : nil,
                     chosen: c == viewModel.settings.codec,
                     enabled: !viewModel.isReconnecting
                 ) { change { $0.codec = c } }
@@ -347,7 +357,10 @@ struct SessionPanel: View {
                 ) { change { $0.maxResolution = r } }
             }
         }
-        PanelNote(text: "一般不用限制。对方显卡编码太慢、帧率上不去时再选低一档。")
+        PanelNote(text: UulanL10n.tr(
+            "一般不用限制。对方显卡编码太慢、帧率上不去时再选低一档。",
+            "Usually no limit is needed. Lower only if the remote encoder struggles."
+        ))
             .padding(.horizontal, 4)
     }
 
@@ -360,16 +373,16 @@ struct SessionPanel: View {
             PanelCard {
                 if cover {
                     PanelToggle(
-                        title: "隐私屏",
-                        note: "对方屏幕盖黑，这边照常看到桌面",
+                        title: UulanL10n.tr("隐私屏", "Privacy Screen"),
+                        note: UulanL10n.tr("对方屏幕盖黑，这边照常看到桌面", "Covers the remote screen while you keep viewing"),
                         enabled: viewModel.privacySupported,
                         isOn: viewModel.privacyState == P.privacyOn
                     ) { viewModel.togglePrivacy() }
                 }
                 if dark {
                     PanelToggle(
-                        title: "熄屏",
-                        note: "对方的显示器不出画面，断开后自动恢复",
+                        title: UulanL10n.tr("熄屏", "Display Off"),
+                        note: UulanL10n.tr("对方的显示器不出画面，断开后自动恢复", "Turns off remote physical displays; restores on disconnect"),
                         enabled: viewModel.privacySupported,
                         isOn: viewModel.privacyState == P.privacyDisplaysOff
                     ) { viewModel.toggleDisplaysOff() }
@@ -377,16 +390,16 @@ struct SessionPanel: View {
             }
         }
         if !viewModel.privacySupported || !(cover || dark) {
-            PanelNote(text: "对方系统不支持隐私屏")
+            PanelNote(text: UulanL10n.tr("对方系统不支持隐私屏", "Privacy Screen is not supported on remote OS"))
                 .padding(.horizontal, 4)
         }
         if viewModel.can(P.capPrivacyImage) {
             PanelCard {
                 PhotosPicker(selection: $pickedPhoto, matching: .images) {
                     HStack {
-                        Text("隐私屏图片").foregroundStyle(.white)
+                        Text(UulanL10n.tr("隐私屏图片", "Privacy screen image")).foregroundStyle(.white)
                         Spacer()
-                        Text(viewModel.hasPrivacyImage ? "更换" : "选择图片").foregroundStyle(PanelStyle.accentText)
+                        Text(viewModel.hasPrivacyImage ? UulanL10n.tr("更换", "Change") : UulanL10n.tr("选择图片", "Choose")).foregroundStyle(PanelStyle.accentText)
                     }
                     .font(.system(size: 14))
                     .padding(.horizontal, 14)
@@ -403,7 +416,7 @@ struct SessionPanel: View {
                     }
                 }
                 if viewModel.hasPrivacyImage {
-                    PanelRow(title: "恢复黑屏", goesOn: false, tint: .orange) { viewModel.setPrivacyImage(nil) }
+                    PanelRow(title: UulanL10n.tr("恢复黑屏", "Reset to black"), goesOn: false, tint: .orange) { viewModel.setPrivacyImage(nil) }
                 }
             }
         }
@@ -412,32 +425,32 @@ struct SessionPanel: View {
     // MARK: 鼠标与键盘
 
     @ViewBuilder private var inputPage: some View {
-        PanelHeading(text: "鼠标")
+        PanelHeading(text: UulanL10n.tr("鼠标", "Mouse"))
         PanelCard {
             PanelSlider(
-                title: "指针速度",
+                title: UulanL10n.tr("指针速度", "Pointer speed"),
                 value: viewModel.mobilePrefs.pointerSensitivity,
                 range: 0.25...2.5,
                 step: 0.05,
                 label: { String(format: "%.2f×", $0) }
             ) { viewModel.mobilePrefs.pointerSensitivity = $0 }
             PanelToggle(
-                title: "自然滚动",
-                note: "双指滑动时，画面跟着手指走",
+                title: UulanL10n.tr("自然滚动", "Natural scrolling"),
+                note: UulanL10n.tr("双指滑动时，画面跟着手指走", "Content follows fingers when scrolling"),
                 isOn: viewModel.mobilePrefs.naturalScroll
             ) { viewModel.mobilePrefs.naturalScroll.toggle() }
-            PanelToggle(title: "震动反馈", isOn: viewModel.mobilePrefs.hapticFeedback) {
+            PanelToggle(title: UulanL10n.tr("震动反馈", "Haptics"), isOn: viewModel.mobilePrefs.hapticFeedback) {
                 viewModel.mobilePrefs.hapticFeedback.toggle()
             }
         }
-        PanelHeading(text: "键盘")
+        PanelHeading(text: UulanL10n.tr("键盘", "Keyboard"))
         PanelCard {
             if viewModel.info.hostOS == P.osWindows {
-                PanelToggle(title: "⌘ 与 Control 互换", isOn: viewModel.settings.swapCtrlCmd) {
+                PanelToggle(title: UulanL10n.tr("⌘ 与 Control 互换", "Swap ⌘ and Control"), isOn: viewModel.settings.swapCtrlCmd) {
                     viewModel.toggleSwapCmdCtrl()
                 }
             }
-            PanelRow(title: "释放所有按键", goesOn: false) { viewModel.releaseAllInput() }
+            PanelRow(title: UulanL10n.tr("释放所有按键", "Release all keys"), goesOn: false) { viewModel.releaseAllInput() }
         }
     }
 
@@ -445,20 +458,20 @@ struct SessionPanel: View {
 
     @ViewBuilder private var more: some View {
         PanelCard {
-            PanelRow(title: "文件传输") { go(.files) }
-            PanelRow(title: "网络状态", value: "\(viewModel.statsSnapshot.rttMs) ms") { go(.network) }
-            PanelRow(title: "自动隐藏工具栏", value: viewModel.mobilePrefs.toolbarHiding.label) { go(.toolbar) }
+            PanelRow(title: UulanL10n.tr("文件传输", "File transfer")) { go(.files) }
+            PanelRow(title: UulanL10n.tr("网络状态", "Network"), value: "\(viewModel.statsSnapshot.rttMs) ms") { go(.network) }
+            PanelRow(title: UulanL10n.tr("自动隐藏工具栏", "Auto-hide toolbar"), value: viewModel.mobilePrefs.toolbarHiding.label) { go(.toolbar) }
         }
         PanelCard {
             PanelToggle(
-                title: "剪贴板同步",
+                title: UulanL10n.tr("剪贴板同步", "Clipboard sync"),
                 enabled: !viewModel.isReconnecting,
                 isOn: viewModel.settings.clipboard
             ) { viewModel.toggleClipboard() }
-            PanelRow(title: "发送剪贴板文字", goesOn: false) { viewModel.sendClipboardNow() }
+            PanelRow(title: UulanL10n.tr("发送剪贴板文字", "Send clipboard text"), goesOn: false) { viewModel.sendClipboardNow() }
         }
         PanelCard {
-            PanelToggle(title: "保持屏幕常亮", isOn: viewModel.mobilePrefs.keepScreenAwake) {
+            PanelToggle(title: UulanL10n.tr("保持屏幕常亮", "Keep screen awake"), isOn: viewModel.mobilePrefs.keepScreenAwake) {
                 viewModel.mobilePrefs.keepScreenAwake.toggle()
             }
         }
@@ -466,18 +479,18 @@ struct SessionPanel: View {
 
     @ViewBuilder private var files: some View {
         PanelCard {
-            PanelRow(title: "发送文件…", goesOn: false) {
+            PanelRow(title: UulanL10n.tr("发送文件…", "Send files…"), goesOn: false) {
                 viewModel.showControlPanel = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { viewModel.showDocumentPicker = true }
             }
-            PanelRow(title: "从对方下载…", goesOn: false) { viewModel.openRemoteFilesBrowser() }
+            PanelRow(title: UulanL10n.tr("从对方下载…", "Download from remote…"), goesOn: false) { viewModel.openRemoteFilesBrowser() }
             if viewModel.can(P.capFilePull) {
-                PanelRow(title: "接收对方复制的文件", goesOn: false) { viewModel.pullRemoteCopiedFiles() }
+                PanelRow(title: UulanL10n.tr("接收对方复制的文件", "Receive copied files"), goesOn: false) { viewModel.pullRemoteCopiedFiles() }
             }
         }
         if !viewModel.transferRows.isEmpty {
             PanelCard {
-                PanelRow(title: "取消所有传输", goesOn: false, tint: PanelStyle.danger) { viewModel.cancelAllTransfers() }
+                PanelRow(title: UulanL10n.tr("取消所有传输", "Cancel all transfers"), goesOn: false, tint: PanelStyle.danger) { viewModel.cancelAllTransfers() }
             }
         }
     }
@@ -485,16 +498,16 @@ struct SessionPanel: View {
     @ViewBuilder private var network: some View {
         let s = viewModel.statsSnapshot
         PanelCard {
-            fact("往返延迟", "\(s.rttMs) ms")
-            fact("画面", "\(s.width)×\(s.height)")
-            fact("帧率", "\(s.fps) 帧")
-            fact("码率", String(format: "%.1f Mbit/s", s.mbps))
-            fact("编码", s.codecLabel)
-            fact("对方", viewModel.info.hostName.isEmpty ? viewModel.info.peerIP : viewModel.info.hostName)
-            fact("已连接", viewModel.formatElapsedDuration())
+            fact(UulanL10n.tr("往返延迟", "RTT"), "\(s.rttMs) ms")
+            fact(UulanL10n.tr("画面", "Video"), "\(s.width)×\(s.height)")
+            fact(UulanL10n.tr("帧率", "FPS"), UulanL10n.tr("\(s.fps) 帧", "\(s.fps) fps"))
+            fact(UulanL10n.tr("码率", "Bitrate"), String(format: "%.1f Mbit/s", s.mbps))
+            fact(UulanL10n.tr("编码", "Codec"), s.codecLabel)
+            fact(UulanL10n.tr("对方", "Host"), viewModel.info.hostName.isEmpty ? viewModel.info.peerIP : viewModel.info.hostName)
+            fact(UulanL10n.tr("已连接", "Duration"), viewModel.formatElapsedDuration())
         }
         PanelCard {
-            PanelToggle(title: "在画面旁显示统计", isOn: viewModel.showStats) { viewModel.showStats.toggle() }
+            PanelToggle(title: UulanL10n.tr("在画面旁显示统计", "Show stats beside video"), isOn: viewModel.showStats) { viewModel.showStats.toggle() }
         }
     }
 
@@ -518,7 +531,10 @@ struct SessionPanel: View {
                 }
             }
         }
-        PanelNote(text: "收起后屏幕边上留一个小标签，点它工具栏就回来，几秒不用再自己收起。")
+        PanelNote(text: UulanL10n.tr(
+            "收起后屏幕边上留一个小标签，点它工具栏就回来，几秒不用再自己收起。",
+            "Leaves a small edge tab when hidden; tap it to show the toolbar briefly."
+        ))
             .padding(.horizontal, 4)
     }
 }

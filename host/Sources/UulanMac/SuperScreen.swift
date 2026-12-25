@@ -57,7 +57,7 @@ final class SuperScreen {
         screen = VirtualScreen.make(spec)
         guard let virt = screen?.id else {
             PrivacyScreen.expect(reals.map(\.bounds), captured: true)
-            throw HostError.capture("macOS 没有建出这块虚拟显示器")
+            throw HostError.capture(UulanL10n.tr("macOS 没有建出这块虚拟显示器", "macOS failed to create this virtual display"))
         }
         id = virt
         let all = loose()
@@ -66,7 +66,10 @@ final class SuperScreen {
         let st = gather(all)
         guard st == .success, gathered(all) else {
             end()
-            throw HostError.capture("实体显示器没法镜像虚拟显示器（\(st.rawValue)）")
+            throw HostError.capture(UulanL10n.tr(
+                "实体显示器没法镜像虚拟显示器（\(st.rawValue)）",
+                "Physical display could not mirror the virtual display (\(st.rawValue))"
+            ))
         }
         log("super screen: \(VirtualScreen.spec(of: virt) ?? spec) on display \(virt), mirrored by \(reals.map { "\($0.id)" }.joined(separator: ", "))")
     }

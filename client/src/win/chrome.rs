@@ -550,7 +550,7 @@ impl Ui {
     fn title_status(&self) -> String {
         let mut t = String::new();
         if self.game.get() {
-            t += "游戏模式  ·  ";
+            t += uulan_core::i18n::tr("游戏模式  ·  ", "Game Mode  ·  ");
         }
         if self.req.borrow().settings.show_stats {
             t += &self.stats_short.borrow();

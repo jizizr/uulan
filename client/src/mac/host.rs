@@ -218,7 +218,7 @@ impl Host for MacPlatform {
     }
 
     fn who(&self) -> &'static str {
-        "对方 Mac"
+        uulan_core::i18n::tr("对方 Mac", "Remote Mac")
     }
 
     fn displays(&self) -> Vec<DisplayInfo> {
@@ -393,7 +393,10 @@ impl HostSession for MacSession {
         }
         let paths: Vec<PathBuf> = v["paths"].as_array().map(|a| a.iter().filter_map(|p| p.as_str()).map(PathBuf::from).collect()).unwrap_or_default();
         if paths.is_empty() {
-            return Err("对方 Mac 的剪贴板里没有文件：先在那台 Mac 的访达里选中文件，按 ⌘C 复制".into());
+            return Err(uulan_core::i18n::tr(
+                "对方 Mac 的剪贴板里没有文件：先在那台 Mac 的访达里选中文件，按 ⌘C 复制",
+                "No files on the remote Mac's clipboard: select files in Finder there and press ⌘C first",
+            ).into());
         }
         Ok(paths)
     }
@@ -623,7 +626,7 @@ impl Privacy for MacPrivacy {
             return swift_error(&json_of(unsafe { ls_hs_super_screen(self.0, w, h, scale) })).map_or(Ok(()), Err);
         }
         if !unsafe { ls_hs_privacy_dark(self.0, true) } {
-            anyhow::bail!("显示器没有变黑")
+            anyhow::bail!(uulan_core::i18n::tr("显示器没有变黑", "Display did not turn dark"))
         }
         // (After 超级屏: the windows go home.)
         unsafe { ls_hs_super_screen_off(self.0, self.goes_on()) };
@@ -635,7 +638,7 @@ impl Privacy for MacPrivacy {
         if unsafe { ls_hs_super_screen_keep(self.0) } {
             Ok(())
         } else {
-            anyhow::bail!("虚拟显示器不见了")
+            anyhow::bail!(uulan_core::i18n::tr("虚拟显示器不见了", "Virtual display disappeared"))
         }
     }
 
@@ -690,9 +693,14 @@ fn mac_browse() -> Arc<files::Browse> {
     Arc::new(files::Browse::plain(|| {
         let mut out = Vec::new();
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            let name = home.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "个人".into());
+            let name = home.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| uulan_core::i18n::tr("个人", "Home").into());
             out.extend(files::place(&name, &home, EntryKind::Place));
-            for (name, sub) in [("桌面", "Desktop"), ("文稿", "Documents"), ("下载", "Downloads")] {
+            let places = [
+                (uulan_core::i18n::tr("桌面", "Desktop"), "Desktop"),
+                (uulan_core::i18n::tr("文稿", "Documents"), "Documents"),
+                (uulan_core::i18n::tr("下载", "Downloads"), "Downloads"),
+            ];
+            for (name, sub) in places {
                 out.extend(files::place(name, &home.join(sub), EntryKind::Place));
             }
         }

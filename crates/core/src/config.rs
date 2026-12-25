@@ -1,6 +1,7 @@
 //! Persistent settings, quality presets and remembered devices.
 
 use crate::discovery::Found;
+pub use crate::i18n::Language;
 use crate::keymap::KeyMap;
 use crate::net::Params;
 use serde::{Deserialize, Serialize};
@@ -49,13 +50,13 @@ impl Resolution {
 
     pub fn label(self) -> &'static str {
         match self {
-            Resolution::Native => "不限制",
-            Resolution::R2160 => "最高 4K（3840×2160）",
-            Resolution::R1944 => "最高 1944p（3456×1944）",
-            Resolution::R1800 => "最高 1800p（3200×1800）",
-            Resolution::R1440 => "最高 2K（2560×1440）",
-            Resolution::R1080 => "最高 1080p（1920×1080）",
-            Resolution::R720 => "最高 720p（1280×720）",
+            Resolution::Native => crate::i18n::tr("不限制", "No limit"),
+            Resolution::R2160 => crate::i18n::tr("最高 4K（3840×2160）", "Up to 4K (3840×2160)"),
+            Resolution::R1944 => crate::i18n::tr("最高 1944p（3456×1944）", "Up to 1944p (3456×1944)"),
+            Resolution::R1800 => crate::i18n::tr("最高 1800p（3200×1800）", "Up to 1800p (3200×1800)"),
+            Resolution::R1440 => crate::i18n::tr("最高 2K（2560×1440）", "Up to 2K (2560×1440)"),
+            Resolution::R1080 => crate::i18n::tr("最高 1080p（1920×1080）", "Up to 1080p (1920×1080)"),
+            Resolution::R720 => crate::i18n::tr("最高 720p（1280×720）", "Up to 720p (1280×720)"),
         }
     }
 
@@ -110,11 +111,11 @@ impl Quality {
 
     pub fn label(self) -> &'static str {
         match self {
-            Quality::Smooth => "流畅",
-            Quality::High => "高清",
-            Quality::Ultra => "超清",
-            Quality::Original => "原画",
-            Quality::Custom => "自定义",
+            Quality::Smooth => crate::i18n::tr("流畅", "Smooth"),
+            Quality::High => crate::i18n::tr("高清", "High"),
+            Quality::Ultra => crate::i18n::tr("超清", "Ultra"),
+            Quality::Original => crate::i18n::tr("原画", "Original"),
+            Quality::Custom => crate::i18n::tr("自定义", "Custom"),
         }
     }
 
@@ -149,7 +150,7 @@ impl CodecPref {
 
     pub fn label(self) -> &'static str {
         match self {
-            CodecPref::Auto => "自动",
+            CodecPref::Auto => crate::i18n::tr("自动", "Auto"),
             CodecPref::H264 => "H.264",
             CodecPref::Hevc => "HEVC (H.265)",
         }
@@ -301,7 +302,16 @@ impl Settings {
             (_, n) => self.max_resolution.estimate(n),
         };
         let kbps = Settings { quality, ..self.clone() }.bitrate_kbps(size);
-        format!("{name}（{}{:.0} Mbit/s）", if quality == Quality::Custom { "" } else { "约 " }, kbps as f64 / 1000.0)
+        let mbps = kbps as f64 / 1000.0;
+        if crate::i18n::is_en() {
+            if quality == Quality::Custom {
+                format!("{name} ({mbps:.0} Mbit/s)")
+            } else {
+                format!("{name} (~{mbps:.0} Mbit/s)")
+            }
+        } else {
+            format!("{name}（{}{mbps:.0} Mbit/s）", if quality == Quality::Custom { "" } else { "约 " })
+        }
     }
 
     /// Whether it takes HEVC whatever the host's encoder is like: anything above ~4 MP (4K; Apple's
@@ -413,6 +423,8 @@ pub struct UiConfig {
     pub hide_during_session: bool,
     /// Light / dark: the main window and the session window's title bar.
     pub appearance: Appearance,
+    /// Display language preference (`System`, `Zh`, `En`).
+    pub language: crate::i18n::Language,
     /// 检查更新时「跳过这个版本」跳过的版本（update::Update::version）：不再为它提示。
     pub skipped_update: String,
 }
@@ -423,6 +435,7 @@ impl Default for UiConfig {
             close_to_tray: true,
             hide_during_session: true,
             appearance: Appearance::System,
+            language: crate::i18n::Language::System,
             skipped_update: String::new(),
         }
     }
@@ -466,9 +479,9 @@ impl Appearance {
 
     pub fn label(self) -> &'static str {
         match self {
-            Appearance::System => "跟随系统",
-            Appearance::Light => "浅色",
-            Appearance::Dark => "深色",
+            Appearance::System => crate::i18n::tr("跟随系统", "System"),
+            Appearance::Light => crate::i18n::tr("浅色", "Light"),
+            Appearance::Dark => crate::i18n::tr("深色", "Dark"),
         }
     }
 }
@@ -573,10 +586,14 @@ fn write_atomic(dst: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 pub fn set_privacy_image_bytes(bytes: Option<&[u8]>) -> Result<(), String> {
     if let Some(bytes) = bytes {
         if bytes.len() as u64 > PRIVACY_IMAGE_MAX {
-            return Err("图片太大了（超过 64 MB）".into());
+            return Err(crate::i18n::tr("图片太大了（超过 64 MB）", "Image is too large (over 64 MB)").into());
         }
         if picture_kind(bytes).is_none() {
-            return Err("这不是能用的图片：请选 PNG、JPEG、BMP、GIF 或 TIFF".into());
+            return Err(crate::i18n::tr(
+                "这不是能用的图片：请选 PNG、JPEG、BMP、GIF 或 TIFF",
+                "Unsupported image format: please choose a PNG, JPEG, BMP, GIF, or TIFF file",
+            )
+            .into());
         }
     }
     #[cfg(target_arch = "wasm32")]
@@ -590,14 +607,24 @@ pub fn set_privacy_image_bytes(bytes: Option<&[u8]>) -> Result<(), String> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn save_privacy_image(bytes: Option<&[u8]>) -> Result<(), String> {
-    let dst = privacy_image_path().ok_or("找不到 uulan 的数据文件夹")?;
+    let dst = privacy_image_path().ok_or_else(|| crate::i18n::tr("找不到 uulan 的数据文件夹", "Could not find uulan's data folder"))?;
     let Some(bytes) = bytes else {
         return match std::fs::remove_file(&dst) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("删不掉 {}：{e}", dst.display())),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(if crate::i18n::is_en() {
+                format!("Could not delete {}: {e}", dst.display())
+            } else {
+                format!("删不掉 {}：{e}", dst.display())
+            }),
             _ => Ok(()),
         };
     };
-    write_atomic(&dst, bytes).map_err(|e| format!("存不了图片到 {}：{e}", dst.display()))
+    write_atomic(&dst, bytes).map_err(|e| {
+        if crate::i18n::is_en() {
+            format!("Could not save image to {}: {e}", dst.display())
+        } else {
+            format!("存不了图片到 {}：{e}", dst.display())
+        }
+    })
 }
 
 /// Uses the picture at `src` for the privacy screen (a copy, so moving the original doesn't
@@ -606,11 +633,23 @@ pub fn set_privacy_image(src: Option<&std::path::Path>) -> Result<(), String> {
     let Some(src) = src else {
         return set_privacy_image_bytes(None);
     };
-    let meta = std::fs::metadata(src).map_err(|e| format!("读不了 {}：{e}", src.display()))?;
+    let meta = std::fs::metadata(src).map_err(|e| {
+        if crate::i18n::is_en() {
+            format!("Could not read {}: {e}", src.display())
+        } else {
+            format!("读不了 {}：{e}", src.display())
+        }
+    })?;
     if meta.len() > PRIVACY_IMAGE_MAX {
-        return Err("图片太大了（超过 64 MB）".into());
+        return Err(crate::i18n::tr("图片太大了（超过 64 MB）", "Image is too large (over 64 MB)").into());
     }
-    let bytes = std::fs::read(src).map_err(|e| format!("读不了 {}：{e}", src.display()))?;
+    let bytes = std::fs::read(src).map_err(|e| {
+        if crate::i18n::is_en() {
+            format!("Could not read {}: {e}", src.display())
+        } else {
+            format!("读不了 {}：{e}", src.display())
+        }
+    })?;
     set_privacy_image_bytes(Some(&bytes))
 }
 
@@ -638,10 +677,13 @@ fn path() -> Option<PathBuf> {
 pub fn check_password(typed: &str) -> Result<&str, &'static str> {
     let pw = typed.trim();
     match pw.chars().count() {
-        0 => Err("密码不能为空"),
-        n if n < 4 => Err("密码至少要 4 个字符"),
-        n if n > 32 => Err("密码最多 32 个字符"),
-        _ if pw.chars().any(char::is_control) => Err("密码里不能有换行、制表符这类字符"),
+        0 => Err(crate::i18n::tr("密码不能为空", "Password cannot be empty")),
+        n if n < 4 => Err(crate::i18n::tr("密码至少要 4 个字符", "Password must be at least 4 characters")),
+        n if n > 32 => Err(crate::i18n::tr("密码最多 32 个字符", "Password can be at most 32 characters")),
+        _ if pw.chars().any(char::is_control) => Err(crate::i18n::tr(
+            "密码里不能有换行、制表符这类字符",
+            "Password cannot contain control characters such as newlines or tabs",
+        )),
         _ => Ok(pw),
     }
 }
@@ -806,10 +848,17 @@ mod tests {
     fn chosen_passwords() {
         assert_eq!(check_password("  我的密码 1  "), Ok("我的密码 1"));
         assert_eq!(check_password("abcd"), Ok("abcd"));
-        assert_eq!(check_password("   "), Err("密码不能为空"));
-        assert_eq!(check_password("abc"), Err("密码至少要 4 个字符"));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(check_password("   "), Err("密码不能为空"));
+            assert_eq!(check_password("abc"), Err("密码至少要 4 个字符"));
+            assert_eq!(check_password(&"x".repeat(33)), Err("密码最多 32 个字符"));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(check_password("   "), Err("Password cannot be empty"));
+            assert_eq!(check_password("abc"), Err("Password must be at least 4 characters"));
+            assert_eq!(check_password(&"x".repeat(33)), Err("Password can be at most 32 characters"));
+        });
         assert!(check_password(&"x".repeat(32)).is_ok());
-        assert_eq!(check_password(&"x".repeat(33)), Err("密码最多 32 个字符"));
         assert!(check_password("ab\tcd").is_err());
         assert!(check_password(&new_password()).is_ok());
     }
@@ -1052,12 +1101,24 @@ mod tests {
     fn quality_labels_say_the_bitrate() {
         let mut s = Settings::default();
         let uhd = Some((3840, 2160));
-        assert_eq!(s.quality_label(Quality::Ultra, uhd), "超清（约 149 Mbit/s）");
-        assert_eq!(s.quality_label(Quality::Ultra, None), "超清");
-        assert_eq!(s.quality_label(Quality::Custom, None), "自定义（80 Mbit/s）");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(s.quality_label(Quality::Ultra, uhd), "超清（约 149 Mbit/s）");
+            assert_eq!(s.quality_label(Quality::Ultra, None), "超清");
+            assert_eq!(s.quality_label(Quality::Custom, None), "自定义（80 Mbit/s）");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(s.quality_label(Quality::Ultra, uhd), "Ultra (~149 Mbit/s)");
+            assert_eq!(s.quality_label(Quality::Ultra, None), "Ultra");
+            assert_eq!(s.quality_label(Quality::Custom, None), "Custom (80 Mbit/s)");
+        });
         s.fps = 60;
         s.max_resolution = Resolution::R1440;
-        assert_eq!(s.quality_label(Quality::Ultra, uhd), "超清（约 33 Mbit/s）");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(s.quality_label(Quality::Ultra, uhd), "超清（约 33 Mbit/s）");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(s.quality_label(Quality::Ultra, uhd), "Ultra (~33 Mbit/s)");
+        });
     }
 
     #[test]
@@ -1077,6 +1138,10 @@ mod tests {
         for a in Appearance::ALL {
             let v: Appearance = serde_json::from_value(serde_json::Value::String(a.id().into())).unwrap();
             assert_eq!(v, a);
+        }
+        for l in crate::i18n::Language::ALL {
+            let v: crate::i18n::Language = serde_json::from_value(serde_json::Value::String(l.id().into())).unwrap();
+            assert_eq!(v, l);
         }
     }
 }

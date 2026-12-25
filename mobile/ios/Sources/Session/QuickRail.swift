@@ -22,20 +22,20 @@ struct QuickRail: View {
     var body: some View {
         let layout = horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            button("slider.horizontal.3", "操作", active: viewModel.showControlPanel) {
+            button("slider.horizontal.3", UulanL10n.tr("操作", "Controls"), active: viewModel.showControlPanel) {
                 viewModel.triggerLightHaptic()
                 viewModel.showControlPanel.toggle()
             }
-            button("keyboard", "键盘", enabled: !viewModel.viewOnly) {
+            button("keyboard", UulanL10n.tr("键盘", "Keys"), enabled: !viewModel.viewOnly) {
                 viewModel.triggerLightHaptic()
                 viewModel.showControlPanel = false
                 viewModel.keyboardTab = .ime
                 viewModel.showKeyboard = true
             }
-            button("menubar.dock.rectangle", "显示桌面", enabled: !viewModel.viewOnly) {
+            button("menubar.dock.rectangle", UulanL10n.tr("显示桌面", "Desktop"), enabled: !viewModel.viewOnly) {
                 viewModel.sendShowDesktop()
             }
-            button("rectangle.3.group", "展示所有窗口", enabled: !viewModel.viewOnly) {
+            button("rectangle.3.group", UulanL10n.tr("展示所有窗口", "Windows"), enabled: !viewModel.viewOnly) {
                 viewModel.sendShowAllWindows()
             }
         }
@@ -133,6 +133,6 @@ struct QuickRailHandle: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("展开工具栏")
+        .accessibilityLabel(UulanL10n.tr("展开工具栏", "Expand toolbar"))
     }
 }

@@ -319,7 +319,7 @@ public struct UulanViewerFFI {
         clipDecode: @escaping (_ bytes: [UInt8]) -> String? = { _ in nil },
         offerViewerFiles: @escaping (_ viewerId: UInt64, _ pathsJson: String) -> String? = { _, _ in nil },
         clearViewerFiles: @escaping (_ viewerId: UInt64) -> Void = { _ in },
-        connectViewerFileLink: @escaping (_ viewerId: UInt64, _ host: String, _ port: UInt16, _ token: UInt32) -> Result<Void, ViewerError> = { _, _, _, _ in .failure(ViewerError("文件连接未初始化")) },
+        connectViewerFileLink: @escaping (_ viewerId: UInt64, _ host: String, _ port: UInt16, _ token: UInt32) -> Result<Void, ViewerError> = { _, _, _, _ in .failure(ViewerError(UulanL10n.tr("文件连接未初始化", "File link not initialized"))) },
         closeViewerFileLink: @escaping (_ viewerId: UInt64) -> Void = { _ in },
         fetchViewerClip: @escaping (_ viewerId: UInt64, _ clip: UInt32) -> String? = { _, _ in nil },
         listViewerClip: @escaping (_ viewerId: UInt64, _ clip: UInt32) -> String? = { _, _ in nil },
@@ -374,7 +374,7 @@ public struct UulanViewerFFI {
             connect: { json in
                 var err: UnsafeMutablePointer<CChar>?
                 guard let h = uulan_net_connect(json, &err) else {
-                    return .failure(ViewerError(takeCString(err) ?? "连接失败"))
+                    return .failure(ViewerError(takeCString(err) ?? UulanL10n.tr("连接失败", "Connection failed")))
                 }
                 return .success(h)
             },
@@ -427,7 +427,7 @@ public struct UulanViewerFFI {
             connectViewerFileLink: { viewerId, host, port, token in
                 var err: UnsafeMutablePointer<CChar>?
                 guard uulan_viewer_file_connect(viewerId, host, port, token, &err) else {
-                    return .failure(ViewerError(takeCString(err) ?? "无法建立文件连接"))
+                    return .failure(ViewerError(takeCString(err) ?? UulanL10n.tr("无法建立文件连接", "Failed to open file link")))
                 }
                 return .success(())
             },
@@ -469,7 +469,7 @@ public struct UulanViewerFFI {
     }()
 
     public static let unconfigured = UulanViewerFFI(
-        connect: { _ in .failure(ViewerError("FFI 未初始化")) },
+        connect: { _ in .failure(ViewerError(UulanL10n.tr("FFI 未初始化", "FFI not initialized"))) },
         info: { _ in nil },
         start: { _, ctx, _, _, release in release(ctx) },
         close: { _ in },
@@ -606,7 +606,7 @@ public final class ViewerSession {
         }
         if let r = p.resume { req["resume"] = r }
         guard let data = try? JSONSerialization.data(withJSONObject: req),
-              let json = String(data: data, encoding: .utf8) else { throw ViewerError("参数无效") }
+              let json = String(data: data, encoding: .utf8) else { throw ViewerError(UulanL10n.tr("参数无效", "Invalid arguments")) }
         let handle: OpaquePointer
         switch ffi.connect(json) {
         case let .success(h):
@@ -618,7 +618,7 @@ public final class ViewerSession {
               let o = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
             ffi.close(handle)
             ffi.freeHandle(handle)
-            throw ViewerError("被控端回应异常")
+            throw ViewerError(UulanL10n.tr("被控端回应异常", "Invalid response from host"))
         }
         func int(_ k: String) -> Int { (o[k] as? NSNumber)?.intValue ?? 0 }
         func bool(_ k: String) -> Bool { (o[k] as? NSNumber)?.boolValue ?? false }
@@ -826,7 +826,7 @@ public final class ViewerSession {
         if let paths = o?["paths"] as? [String], !paths.isEmpty {
             return .success(paths)
         }
-        return .failure(ViewerError(o?["error"] as? String ?? "对方电脑没有回应"))
+        return .failure(ViewerError(o?["error"] as? String ?? UulanL10n.tr("对方电脑没有回应", "Remote did not respond")))
     }
 
     private static func parseClipListResult(_ text: String?) -> Result<[[String: Any]], ViewerError> {
@@ -834,7 +834,7 @@ public final class ViewerSession {
         if let entries = o?["entries"] as? [[String: Any]] {
             return .success(entries)
         }
-        return .failure(ViewerError(o?["error"] as? String ?? "对方电脑没有回应"))
+        return .failure(ViewerError(o?["error"] as? String ?? UulanL10n.tr("对方电脑没有回应", "Remote did not respond")))
     }
 
     /// The window's video area in physical pixels.

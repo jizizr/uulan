@@ -27,6 +27,8 @@ let page = ''; // its name, for `api/leave`
 let about = ''; // what this browser can do, for the host's log
 let lastTick = 0;
 let wake = false;
+let lang = 0; // 0 = System, 1 = Zh, 2 = En
+const isEn = () => lang === 2 || (lang === 0 && !(self.navigator?.language || 'en').toLowerCase().startsWith('zh'));
 const doing = []; // for after the call into the core that is going on
 
 const view = () => (memory.buffer === core.memory.buffer ? memory : (memory = new Uint8Array(core.memory.buffer)));
@@ -377,10 +379,11 @@ async function serveReads() {
     try {
       await link?.files?.room?.();
       b = new Uint8Array(await file.slice(r.at, r.at + r.len).arrayBuffer());
-      if (b.length < r.len) throw new Error('文件变短了');
+      if (b.length < r.len) throw new Error(isEn() ? 'File truncated' : '文件变短了');
     } catch (e) {
       ok = false;
-      b = utf8.encode(e.name === 'NotFoundError' || e.name === 'NotReadableError' ? '文件读不出来（是文件夹，或已被移走）' : e.message);
+      const bad = e.name === 'NotFoundError' || e.name === 'NotReadableError';
+      b = utf8.encode(bad ? (isEn() ? 'Cannot read file (it may be a folder or moved)' : '文件读不出来（是文件夹，或已被移走）') : e.message);
     }
     call(() => core.file_bytes(r.id, r.index, r.at, put(b), ok));
   }
@@ -390,17 +393,22 @@ async function serveReads() {
 // ---- from the page ----
 
 const ops = {
-  async open({ canvas, draw }) {
+  async open({ canvas, draw, lang: initialLang }) {
     const [module, decode] = await Promise.all([
       fetch('viewer.wasm').then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, { uulan: imports })),
       self.VideoDecoder ? decoders() : {},
     ]);
     core = module.instance.exports;
+    if (typeof initialLang === 'number') {
+      lang = initialLang;
+      core.set_lang?.(initialLang);
+    }
     memory = new Uint8Array(core.memory.buffer);
     saver = new Saver({
       saved: (file, name) => post({ event: 'saved', file, name }),
       clip: (blob) => post({ event: 'clip', blob }),
       failed: (id, why) => call(() => core.save_failed(id, put(utf8.encode(why)))),
+      isEn,
     });
     tidy().catch(() => {});
     let how = {};
@@ -441,6 +449,12 @@ const ops = {
     page = v.page;
     can.mac = v.mac;
     call(() => core.start(putJson({ ...v, can })));
+  },
+  set_lang({ code }) {
+    lang = code;
+    if (!core) return;
+    core.set_lang?.(code);
+    call(() => core.options());
   },
   ask: ({ v }) => ask(v),
   sound({ port }) {

@@ -632,13 +632,39 @@ pub unsafe extern "system" fn Java_com_uulan_app_core_UulanNative_setPrivacyImag
         match env.convert_byte_array(data) {
             Ok(b) if !b.is_empty() => Some(b),
             Ok(_) => None,
-            Err(e) => return new_jstring(&mut env, &format!("读取图片失败：{e}")),
+            Err(e) => return new_jstring(&mut env, &if uulan_core::i18n::is_en() {
+                format!("Failed to read image: {e}")
+            } else {
+                format!("读取图片失败：{e}")
+            }),
         }
     };
     match uulan_core::config::set_privacy_image_bytes(bytes.as_deref()) {
         Ok(()) => std::ptr::null_mut(),
         Err(e) => new_jstring(&mut env, &e),
     }
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_uulan_app_core_UulanNative_setLanguage(
+    _env: JNIEnv,
+    _class: JClass,
+    code: jint,
+) {
+    uulan_core::i18n::set_language_code(code.clamp(0, 2) as u8);
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_uulan_app_core_UulanNative_setSystemLang(
+    _env: JNIEnv,
+    _class: JClass,
+    is_en: jboolean,
+) {
+    uulan_core::i18n::set_system_lang(if is_en != 0 {
+        uulan_core::i18n::Lang::En
+    } else {
+        uulan_core::i18n::Lang::Zh
+    });
 }
 
 #[no_mangle]

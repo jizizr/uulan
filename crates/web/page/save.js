@@ -206,7 +206,9 @@ export class Saver {
       this.batches.delete(b.id);
       b.store?.discard();
       const full = e.name === 'QuotaExceededError';
-      this.on.failed(b.id, full ? '浏览器的存储空间不够' : `浏览器存不下来：${e.message}`);
+      this.on.failed(b.id, this.on.isEn?.()
+        ? (full ? 'Browser storage is full' : `Failed to save: ${e.message}`)
+        : (full ? '浏览器的存储空间不够' : `浏览器存不下来：${e.message}`));
     }
   }
 

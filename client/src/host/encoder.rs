@@ -471,7 +471,7 @@ impl Encoder {
             Self::software(w, h, fps, kbps, next_id, out, stats).map_err(|e| {
                 super::log(format!("software encoder: {e:#}"));
                 if errors.is_empty() {
-                    super::reason::err(super::reason::NO_ENCODER)
+                    super::reason::err(super::reason::no_encoder())
                 } else {
                     super::reason::encoders_failed(&errors.join("; "))
                 }
@@ -515,7 +515,7 @@ impl Encoder {
                     out,
                     stats,
                 };
-                let name = format!("{} (软件编码)", if name.is_empty() { "H.264" } else { &name });
+                let name = format!("{} {}", if name.is_empty() { "H.264" } else { &name }, uulan_core::i18n::tr("(软件编码)", "(Software)"));
                 super::log(format!("encoder: {name} H.264 {w}x{h}@{fps}"));
                 return Ok(Encoder {
                     backend: Backend::Soft(soft),

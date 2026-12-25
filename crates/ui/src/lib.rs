@@ -50,6 +50,8 @@ pub struct Platform {
     pub session_command: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     /// For 关于 → 导出日志 (called on a background thread).
     pub diagnostics: Arc<dyn Fn() -> Diagnostics + Send + Sync>,
+    /// Syncs a language preference change into platform-native layers (macOS Swift).
+    pub set_language: Option<Arc<dyn Fn(uulan_core::i18n::Language) + Send + Sync>>,
 }
 
 /// What 导出日志 packs, from the platform.
@@ -128,7 +130,7 @@ pub trait HostBackend: Send + Sync {
     /// Turns 开机启动 on or off, from a background thread: it may wait for the user to approve
     /// (UAC, System Settings). Err: what to tell the user.
     fn set_autostart(&self, _on: bool) -> Result<(), String> {
-        Err("这里不支持开机启动".into())
+        Err(uulan_core::i18n::tr("这里不支持开机启动", "Launch at startup is not supported here").into())
     }
 
     /// Whether the system just started the app for 开机启动 (asked while it launches): like
@@ -190,7 +192,14 @@ pub fn run(platform: Platform, mut launch: Launch) {
         let background = launch.background || platform.host.as_ref().is_some_and(|h| h.started_at_login());
         let on_ready = launch.on_ready.take();
         let state = cx.new(|cx| AppState::new(platform, cx));
-        let appearance = state.read(cx).cfg.ui.appearance;
+        let (appearance, language) = {
+            let ui = &state.read(cx).cfg.ui;
+            (ui.appearance, ui.language)
+        };
+        uulan_core::i18n::set_language(language);
+        if let Some(f) = state.read(cx).platform.set_language.clone() {
+            f(language);
+        }
         theme::apply(appearance, cx);
         cx.set_global(StateGlobal(state.clone()));
         state.update(cx, |s, cx| s.startup(launch, cx));

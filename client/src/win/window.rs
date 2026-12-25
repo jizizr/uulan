@@ -848,7 +848,9 @@ impl Ui {
                     }
                     Err(e) => {
                         let msg = format!("{e:#}");
-                        let permanent = msg.contains("密码") || msg.contains("版本");
+                        let permanent = msg.contains("密码") || msg.contains("版本")
+                            || msg.to_ascii_lowercase().contains("password")
+                            || msg.contains("Incompatible");
                         result = Err(msg);
                         if permanent {
                             break;
@@ -868,7 +870,7 @@ impl Ui {
             return;
         }
         self.drop_conn();
-        self.set_notice("正在应用新设置…");
+        self.set_notice(uulan_core::i18n::tr("正在应用新设置…", "Applying new settings…"));
         self.start_connect(1);
     }
 
@@ -890,19 +892,33 @@ impl Ui {
                 *self.good.borrow_mut() = self.req.borrow().clone();
                 *self.lost.borrow_mut() = None;
                 if self.reverting.replace(false) {
-                    self.set_notice("新设置无法生效，已恢复原设置");
-                } else if self.notice.borrow().as_ref().is_some_and(|(n, _)| n.starts_with("正在") || n.starts_with("连接中断")) {
+                    self.set_notice(uulan_core::i18n::tr("新设置无法生效，已恢复原设置", "New settings failed; reverted to previous settings"));
+                } else if self.notice.borrow().as_ref().is_some_and(|(n, _)| {
+                    n.starts_with("正在") || n.starts_with("连接中断") || n.starts_with("Applying") || n.starts_with("Connection lost")
+                }) {
                     self.clear_notice();
                 }
             }
             Err(e) => {
                 if let Some(why) = self.lost.borrow_mut().take() {
-                    return self.fail(format!("连接已断开：{why}\n重连失败：{e}"));
+                    return self.fail(if uulan_core::i18n::is_en() {
+                        format!("Disconnected: {why}\nReconnect failed: {e}")
+                    } else {
+                        format!("连接已断开：{why}\n重连失败：{e}")
+                    });
                 }
                 if self.reverting.get() {
-                    return self.fail(format!("无法重新连接：{e}"));
+                    return self.fail(if uulan_core::i18n::is_en() {
+                        format!("Unable to reconnect: {e}")
+                    } else {
+                        format!("无法重新连接：{e}")
+                    });
                 }
-                self.set_notice(&format!("切换失败：{e}"));
+                self.set_notice(&if uulan_core::i18n::is_en() {
+                    format!("Switch failed: {e}")
+                } else {
+                    format!("切换失败：{e}")
+                });
                 {
                     // Back to the stream settings that worked; keep local toggles.
                     let good = self.good.borrow();
@@ -945,11 +961,23 @@ impl Ui {
         // A network hiccup or the Mac restarting capture: reconnect in place, but not in a loop.
         let now = Instant::now();
         if self.last_auto.get().is_some_and(|t| now - t < Duration::from_secs(10)) {
-            return self.fail(format!("连接已断开：{why}"));
+            return self.fail(if uulan_core::i18n::is_en() {
+                format!("Disconnected: {why}")
+            } else {
+                format!("连接已断开：{why}")
+            });
         }
         self.last_auto.set(Some(now));
         self.drop_conn();
-        self.set_notice(&if retry { format!("连接中断，正在重连…（{why}）") } else { "连接中断，正在重连…".to_string() });
+        self.set_notice(&if retry {
+            if uulan_core::i18n::is_en() {
+                format!("Connection lost, reconnecting… ({why})")
+            } else {
+                format!("连接中断，正在重连…（{why}）")
+            }
+        } else {
+            uulan_core::i18n::tr("连接中断，正在重连…", "Connection lost, reconnecting…").to_string()
+        });
         *self.lost.borrow_mut() = Some(why);
         self.start_connect(3);
     }
@@ -998,11 +1026,13 @@ impl Ui {
                 }
                 Event::Bye(code) => self.bye.set(Some(code)),
                 Event::HostError { retry, text } => *self.host_error.borrow_mut() = Some((retry, text)),
-                Event::SecureDesktop(true) => self.set_notice(crate::session::SECURE_DESKTOP_NOTICE),
+                Event::SecureDesktop(true) => self.set_notice(crate::session::secure_desktop_notice()),
                 Event::SecureDesktop(false) => {}
                 Event::InputBlocked(Some(app)) => self.set_notice(&crate::session::input_blocked_notice(&app)),
                 Event::InputBlocked(None) => {
-                    if self.notice.borrow().as_ref().is_some_and(|(n, _)| n.contains("Windows 拦下了远程的鼠标键盘")) {
+                    if self.notice.borrow().as_ref().is_some_and(|(n, _)| {
+                        n.contains("Windows 拦下了远程的鼠标键盘") || n.contains("Windows is blocking remote input")
+                    }) {
                         self.clear_notice();
                     }
                 }
@@ -1025,7 +1055,10 @@ impl Ui {
                     // (The setting stays as the user has it: this is what this host can do.)
                     self.tick_stats();
                     if !chroma_444 {
-                        self.set_notice("对端已回退到 4:2:0（不支持 4:4:4）");
+                        self.set_notice(uulan_core::i18n::tr(
+                            "对端已回退到 4:2:0（不支持 4:4:4）",
+                            "Host fell back to 4:2:0 (4:4:4 not supported)",
+                        ));
                     }
                 }
                 Event::Disconnected(why) => {
@@ -1041,7 +1074,7 @@ impl Ui {
     /// Runs `job` on the file connection, opening it first if need be (off the UI thread).
     fn file_job(&self, job: FileJob) {
         let Some((gen, addr, token)) = self.conn.borrow().as_ref().map(|c| (c.gen, c.info.addr, c.info.token)) else {
-            return self.set_notice("未连接，无法传输文件");
+            return self.set_notice(uulan_core::i18n::tr("未连接，无法传输文件", "Not connected, cannot transfer files"));
         };
         if let Some((g, link)) = self.files.borrow().as_ref() {
             if *g == gen && !link.is_closed() {
@@ -1087,10 +1120,14 @@ impl Ui {
             Ok(link) => {
                 link.close();
                 if !jobs.is_empty() {
-                    self.set_notice("连接已重建，请再操作一次");
+                    self.set_notice(uulan_core::i18n::tr("连接已重建，请再操作一次", "Connection restored; please try again"));
                 }
             }
-            Err(e) => self.set_notice(&format!("无法传输文件：{e}")),
+            Err(e) => self.set_notice(&if uulan_core::i18n::is_en() {
+                format!("Unable to transfer files: {e}")
+            } else {
+                format!("无法传输文件：{e}")
+            }),
         }
     }
 
@@ -1098,13 +1135,16 @@ impl Ui {
         match job {
             FileJob::Send(paths) => {
                 if !link.send(paths) {
-                    self.set_notice("文件传输连接已断开");
+                    self.set_notice(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected"));
                 }
             }
             FileJob::Paste(paths, key) => match link.paste(paths, key) {
                 PasteStart::Sending | PasteStart::Again => {}
-                PasteStart::Busy => self.set_notice("这些文件还在传往对方电脑，传完会自动粘贴"),
-                PasteStart::Closed => self.set_notice("文件传输连接已断开"),
+                PasteStart::Busy => self.set_notice(uulan_core::i18n::tr(
+                    "这些文件还在传往对方电脑，传完会自动粘贴",
+                    "These files are still sending to the remote PC and will paste when done",
+                )),
+                PasteStart::Closed => self.set_notice(uulan_core::i18n::tr("文件传输连接已断开", "File transfer disconnected")),
             },
             FileJob::Announce(clip) => {
                 if clip.id == self.latest_local_clip_id.get() && self.watch.borrow().announced() {
@@ -1119,8 +1159,8 @@ impl Ui {
             FileJob::Image(clip, gen) => {
                 let (link, slot, hwnd) = (link.clone(), self.host_image.clone(), self.hwnd.0 as isize);
                 let _ = std::thread::Builder::new().name("clip-image".into()).spawn(move || {
-                    let png = link.fetch_clip(clip).recv().unwrap_or_else(|_| Err("连接已断开".into())).and_then(|paths| {
-                        let p = paths.first().ok_or("没有收到")?;
+                    let png = link.fetch_clip(clip).recv().unwrap_or_else(|_| Err(uulan_core::i18n::tr("连接已断开", "Disconnected").into())).and_then(|paths| {
+                        let p = paths.first().ok_or_else(|| uulan_core::i18n::tr("没有收到", "Not received"))?;
                         let b = std::fs::read(p).map_err(|e| e.to_string());
                         let _ = std::fs::remove_file(p);
                         b
@@ -1137,7 +1177,7 @@ impl Ui {
             }
             FileJob::Pull => {
                 if let Some(i) = self.input() {
-                    self.set_notice("正在接收对方复制的文件…");
+                    self.set_notice(uulan_core::i18n::tr("正在接收对方复制的文件…", "Receiving copied files from remote…"));
                     i.file_pull();
                 }
             }
@@ -1149,10 +1189,19 @@ impl Ui {
                 let host = self.conn.borrow().as_ref().map(|c| c.info.host_name.clone()).unwrap_or_default();
                 let notice = Box::new(|label: String| {
                     if let Some(ui) = ui() {
-                        ui.set_notice(&format!("正在请对方发送{label}…"));
+                        ui.set_notice(&if uulan_core::i18n::is_en() {
+                            format!("Requesting {label} from remote…")
+                        } else {
+                            format!("正在请对方发送{label}…")
+                        });
                     }
                 });
-                super::browse::open(self.hwnd, link.clone(), &format!("从「{host}」下载"), dark, notice);
+                let title = if uulan_core::i18n::is_en() {
+                    format!("Download from \"{host}\"")
+                } else {
+                    format!("从「{host}」下载")
+                };
+                super::browse::open(self.hwnd, link.clone(), &title, dark, notice);
             }
         }
     }
@@ -1162,8 +1211,11 @@ impl Ui {
         let browse = self.conn.borrow().as_ref().map(|c| c.info.file_browse);
         match browse {
             Some(true) => self.file_job(FileJob::Browse),
-            Some(false) => self.set_notice("对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」"),
-            None => self.set_notice("未连接，无法传输文件"),
+            Some(false) => self.set_notice(uulan_core::i18n::tr(
+                "对方的 uulan 版本较旧，不能浏览它的文件；请先更新对方，或在对方电脑上复制文件后用「接收对方复制的文件」",
+                "Remote uulan is too old to browse files. Update the remote, or copy files there and use \"Receive copied files\".",
+            )),
+            None => self.set_notice(uulan_core::i18n::tr("未连接，无法传输文件", "Not connected, cannot transfer files")),
         }
     }
 
@@ -1256,7 +1308,7 @@ impl Ui {
     fn pick_privacy_image(&self) {
         self.menu_open.set(true);
         self.focus_lost();
-        let picked = shell::pick_image(self.hwnd, "选择隐私屏图片");
+        let picked = shell::pick_image(self.hwnd, uulan_core::i18n::tr("选择隐私屏图片", "Choose privacy screen image"));
         self.menu_open.set(false);
         self.clip(); // the window got the focus back while the dialog still counted as open
         let Some(p) = picked else { return };
@@ -1269,7 +1321,10 @@ impl Ui {
             let msg = match uulan_ui::set_privacy_image_file(&p) {
                 Ok(()) => {
                     rev.fetch_add(1, Relaxed);
-                    "隐私屏图片已更新（开启隐私屏时将在对方电脑显示）".to_string()
+                    uulan_core::i18n::tr(
+                        "隐私屏图片已更新（开启隐私屏时将在对方电脑显示）",
+                        "Privacy screen image updated (will show on remote when Privacy Screen is on)",
+                    ).to_string()
                 }
                 Err(e) => e,
             };
@@ -1282,9 +1337,9 @@ impl Ui {
         self.menu_open.set(true); // keys typed in the dialog stay local
         self.focus_lost();
         let paths = if folders {
-            shell::pick_folders(self.hwnd, "选择要发送到对方电脑的文件夹")
+            shell::pick_folders(self.hwnd, uulan_core::i18n::tr("选择要发送到对方电脑的文件夹", "Choose folders to send to remote"))
         } else {
-            shell::pick_files(self.hwnd, "选择要发送到对方电脑的文件")
+            shell::pick_files(self.hwnd, uulan_core::i18n::tr("选择要发送到对方电脑的文件", "Choose files to send to remote"))
         };
         self.menu_open.set(false);
         self.clip(); // the window got the focus back while the dialog still counted as open
@@ -1583,9 +1638,9 @@ impl Ui {
         }
         self.refresh_cursor();
         self.set_notice(if on {
-            "游戏模式：鼠标已锁定，Ctrl+Alt+Shift+G 退出"
+            uulan_core::i18n::tr("游戏模式：鼠标已锁定，Ctrl+Alt+Shift+G 退出", "Game Mode: cursor locked, press Ctrl+Alt+Shift+G to exit")
         } else {
-            "已退出游戏模式"
+            uulan_core::i18n::tr("已退出游戏模式", "Exited Game Mode")
         });
     }
 
@@ -1736,10 +1791,17 @@ impl Ui {
         } else {
             format!("{} fps", s.rendered)
         };
-        *self.stats_short.borrow_mut() = format!(
-            "{}×{} {}  ·  {}  ·  延迟 {:.0} ms  ·  {:.0} Mbit/s",
-            sw, sh, codec, fps_tag, s.latency_avg_ms, mbps
-        );
+        *self.stats_short.borrow_mut() = if uulan_core::i18n::is_en() {
+            format!(
+                "{}×{} {}  ·  {}  ·  Latency {:.0} ms  ·  {:.0} Mbit/s",
+                sw, sh, codec, fps_tag, s.latency_avg_ms, mbps
+            )
+        } else {
+            format!(
+                "{}×{} {}  ·  {}  ·  延迟 {:.0} ms  ·  {:.0} Mbit/s",
+                sw, sh, codec, fps_tag, s.latency_avg_ms, mbps
+            )
+        };
     }
 
     fn host_name(&self) -> String {
@@ -1764,7 +1826,10 @@ impl Ui {
         }
         super::log_crumb("4:4:4 off for this window: reconnecting in 4:2:0");
         self.reconnect();
-        self.set_notice("这台电脑的显卡无法显示 4:4:4 画面，已改用普通画质（4:2:0）");
+        self.set_notice(uulan_core::i18n::tr(
+            "这台电脑的显卡无法显示 4:4:4 画面，已改用普通画质（4:2:0）",
+            "This PC's GPU cannot display 4:4:4; switched to standard color (4:2:0)",
+        ));
     }
 
     fn set_notice(&self, s: &str) {
@@ -1886,7 +1951,7 @@ impl Ui {
         let cmd = match (cmd, &conn_info) {
             (Cmd::NextDisplay, Some((_, displays))) => match session_ui::next_display(displays, self.req.borrow().display_id) {
                 Some(k) => Cmd::Display(k),
-                None => return self.set_notice("对方只有一个显示屏"),
+                None => return self.set_notice(uulan_core::i18n::tr("对方只有一个显示屏", "Remote only has one display")),
             },
             _ => cmd,
         };
@@ -1930,7 +1995,11 @@ impl Ui {
             // (Hotkey S: say why nothing shows.)
             Cmd::Stats if self.game.get() && self.fullscreen() => {
                 let on = self.req.borrow().settings.show_stats;
-                self.set_notice(if on { "统计已打开，退出游戏模式后显示" } else { "统计已关闭" });
+                self.set_notice(if on {
+                    uulan_core::i18n::tr("统计已打开，退出游戏模式后显示", "Stats enabled; visible after exiting Game Mode")
+                } else {
+                    uulan_core::i18n::tr("统计已关闭", "Stats disabled")
+                });
             }
             Cmd::Refresh => {
                 if let Some(i) = self.input() {
@@ -1968,7 +2037,7 @@ impl Ui {
                     if let Some(i) = self.input() {
                         i.sync_privacy_image();
                     }
-                    self.set_notice("隐私屏已恢复为黑屏");
+                    self.set_notice(uulan_core::i18n::tr("隐私屏已恢复为黑屏", "Privacy screen reset to black"));
                 }
                 Err(e) => self.set_notice(&e),
             },

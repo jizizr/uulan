@@ -81,7 +81,7 @@ pub fn add(target: Target) -> Result<()> {
     let free = all.iter().find(|p| {
         displays::target_of(p) == target && p.targetInfo.targetAvailable.as_bool() && !l.paths.iter().any(|q| source(q) == source(p))
     });
-    let mut p = *free.ok_or_else(|| anyhow!("显卡没有空着的输出给它"))?;
+    let mut p = *free.ok_or_else(|| anyhow!(uulan_core::i18n::tr("显卡没有空着的输出给它", "No free GPU output available")))?;
     p.flags |= DISPLAYCONFIG_PATH_ACTIVE;
     p.sourceInfo.Anonymous.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
     p.targetInfo.Anonymous.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
@@ -132,7 +132,11 @@ pub fn only(target: Target, mode: Spec) -> Result<usize> {
         p.targetInfo.scanLineOrdering = DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED;
         apply(Some(&Layout { paths: vec![p], modes: Vec::new() }), flags)
     });
-    r.map_err(|e| anyhow!("关不掉实体显示器：{e:#}"))?;
+    r.map_err(|e| anyhow!(if uulan_core::i18n::is_en() {
+        format!("Cannot turn off physical display: {e:#}")
+    } else {
+        format!("关不掉实体显示器：{e:#}")
+    }))?;
     Ok(others)
 }
 
@@ -207,11 +211,11 @@ impl Dark {
 
     /// Only the virtual one on the desktop, in its size. Returns it once Windows lists no other.
     fn alone(&self) -> Result<Display> {
-        let hold = self.hold.as_ref().ok_or_else(|| anyhow!("虚拟显示器不见了"))?;
+        let hold = self.hold.as_ref().ok_or_else(|| anyhow!(uulan_core::i18n::tr("虚拟显示器不见了", "Virtual display disappeared")))?;
         let target = hold.target();
         only(target, hold.mode(self.spec))?;
         wait_for(Duration::from_secs(5), |all| all.iter().all(|d| d.target == target) && !all.is_empty())
-            .ok_or_else(|| anyhow!("实体显示器 5 秒内没有关掉"))?;
+            .ok_or_else(|| anyhow!(uulan_core::i18n::tr("实体显示器 5 秒内没有关掉", "Physical display did not turn off within 5 seconds")))?;
         hold.fit(self.spec, false)
     }
 
@@ -229,13 +233,13 @@ impl Dark {
         let off = if there {
             self.again.retain(|t| now - *t < Duration::from_secs(60));
             if self.again.len() >= AGAIN {
-                bail!("对方的显示器自己又亮了，关不住");
+                bail!(uulan_core::i18n::tr("对方的显示器自己又亮了，关不住", "Remote display kept turning back on"));
             }
             self.again.push(now);
             self.saved = self.saved.take().or_else(|| real_ones(Some(target)));
             only(target, h.mode(self.spec))
         } else {
-            Err(anyhow!("虚拟显示器不见了"))
+            Err(anyhow!(uulan_core::i18n::tr("虚拟显示器不见了", "Virtual display disappeared")))
         };
         match off {
             Ok(n) => {

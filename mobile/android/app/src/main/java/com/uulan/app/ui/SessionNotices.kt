@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uulan.app.core.ActiveSessionState
 import com.uulan.app.input.DisplaySwitcher
+import com.uulan.app.model.L10n
 import com.uulan.app.model.TransferItem
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -107,7 +108,7 @@ fun BoxScope.TopLine(stats: String?, zoom: Float?, start: Dp, end: Dp, top: Dp, 
             Row(
                 Modifier
                     .clip(CircleShape)
-                    .clickable(onClickLabel = "完整显示", role = Role.Button, onClick = onShowWhole)
+                    .clickable(onClickLabel = com.uulan.app.model.L10n.tr("完整显示", "Fit"), role = Role.Button, onClick = onShowWhole)
                     .padding(5.dp)
                     .clip(CircleShape)
                     .background(HudGround)
@@ -116,7 +117,7 @@ fun BoxScope.TopLine(stats: String?, zoom: Float?, start: Dp, end: Dp, top: Dp, 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                SessionIcon(SessionIcons.Shrink, Color.White, 15.dp, label = "完整显示")
+                SessionIcon(SessionIcons.Shrink, Color.White, 15.dp, label = com.uulan.app.model.L10n.tr("完整显示", "Fit"))
                 Text("${String.format("%.1f", zoom)}×", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -184,7 +185,7 @@ fun BoxScope.TransferBarOverlay(
                     )
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        text = if (item.cancelling) "正在取消…" else "取消",
+                        text = if (item.cancelling) com.uulan.app.model.L10n.tr("正在取消…", "Cancelling…") else com.uulan.app.model.L10n.tr("取消", "Cancel"),
                         color = if (item.cancelling) Color.White.copy(alpha = 0.45f) else Color(0xFF79A8FF),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

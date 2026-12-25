@@ -36,7 +36,7 @@ unsafe impl Sync for Awake {}
 impl Awake {
     pub fn hold() -> Option<Awake> {
         unsafe {
-            let mut why: Vec<u16> = "uulan 正在被远程控制".encode_utf16().chain(std::iter::once(0)).collect();
+            let mut why: Vec<u16> = uulan_core::i18n::tr("uulan 正在被远程控制", "uulan is under remote control").encode_utf16().chain(std::iter::once(0)).collect();
             let ctx = REASON_CONTEXT {
                 Version: POWER_REQUEST_CONTEXT_VERSION,
                 Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,

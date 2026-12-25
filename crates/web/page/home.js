@@ -2,7 +2,8 @@
 
 import { card, go, heading, line, note, segments, select, slider, toggle } from './controls.js';
 import { $, el, icon, toast } from './dom.js';
-import { HIDING, speed, TOUCH_MODES } from './panel.js';
+import { langCode, langPref, setLangPref, tr } from './i18n.js';
+import { hidingChoices, speed, touchModes } from './panel.js';
 
 const OS = ['Mac', 'Windows'];
 
@@ -76,7 +77,7 @@ export class Home {
 
   async start() {
     this.info = await fetch('api/info', { cache: 'no-store' }).then((r) => r.json());
-    $('via').textContent = `由 ${this.info.name} 提供`;
+    $('via').textContent = tr(`由 ${this.info.name} 提供`, `Served by ${this.info.name}`);
     $('by-address').hidden = !this.info.others;
     this.draw();
     if (this.info.others) this.scan();
@@ -86,7 +87,7 @@ export class Home {
   async scan() {
     const b = $('rescan');
     b.disabled = true;
-    b.lastChild.textContent = '正在搜索';
+    b.lastChild.textContent = tr('正在搜索', 'Scanning');
     const known = this.saved.filter((d) => !d.here && d.host).map((d) => `${d.host}:${d.port}`).join(',');
     try {
       this.found = await fetch(`api/devices?saved=${encodeURI(known)}`, { cache: 'no-store' }).then((r) => r.json());
@@ -94,7 +95,7 @@ export class Home {
       // The gateway is away: what is known stays listed.
     }
     b.disabled = false;
-    b.lastChild.textContent = '刷新';
+    b.lastChild.textContent = tr('刷新', 'Refresh');
     this.draw();
   }
 
@@ -114,24 +115,24 @@ export class Home {
   draw() {
     if (!this.info) return;
     const device = (d) => {
-      const where = d.here ? '提供这个网页的电脑' : d.port === 47800 ? d.host : `${d.host}:${d.port}`;
+      const where = d.here ? tr('提供这个网页的电脑', 'Host serving this page') : d.port === 47800 ? d.host : `${d.host}:${d.port}`;
       const main = d.displays?.find((x) => x.main) ?? d.displays?.[0];
-      const size = main && `${main.width}×${main.height}${d.displays.length > 1 ? ` 等 ${d.displays.length} 块屏` : ''}`;
+      const size = main && `${main.width}×${main.height}${d.displays.length > 1 ? tr(` 等 ${d.displays.length} 块屏`, ` +${d.displays.length - 1}`) : ''}`;
       const known = this.saved.some((x) => this.same(x, d));
       return el('div', { class: d.online ? 'device on' : 'device' },
         el('button', { class: 'open', onclick: () => this.open(d) },
           el('span', { class: 'screen' }, icon('display')),
           el('span', { class: 'who' }, el('strong', {}, d.name),
             el('small', {}, [OS[d.os], where, size].filter(Boolean).join(' · ')),
-            el('small', { class: 'state' }, el('i'), [d.online ? '在线' : '没有搜到', d.password != null && '已记住密码'].filter(Boolean).join(' · '))),
-          el('span', { class: 'do' }, d.password != null ? '一键连接' : '连接')),
-        known ? el('button', { class: 'forget', title: '忘掉这台电脑和它的密码', 'aria-label': `忘掉 ${d.name}`, onclick: () => this.forget(d) }, icon('close')) : null);
+            el('small', { class: 'state' }, el('i'), [d.online ? tr('在线', 'Online') : tr('没有搜到', 'Not found'), d.password != null && tr('已记住密码', 'Password saved')].filter(Boolean).join(' · '))),
+          el('span', { class: 'do' }, d.password != null ? tr('一键连接', 'Quick connect') : tr('连接', 'Connect'))),
+        known ? el('button', { class: 'forget', title: tr('忘掉这台电脑和它的密码', 'Forget this computer and password'), 'aria-label': tr(`忘掉 ${d.name}`, `Forget ${d.name}`), onclick: () => this.forget(d) }, icon('close')) : null);
     };
     const all = this.list(), away = all.filter((d) => !d.online);
     $('devices').replaceChildren(...[
       el('div', { class: 'devices' }, ...all.filter((d) => d.online).map(device)),
-      this.info.others && all.filter((d) => d.online).length < 2 && note($('rescan').disabled ? '正在搜索局域网里的其他电脑…' : '没有搜到其他电脑。请确认对方打开了 uulan 并允许被控，两台电脑在同一局域网。'),
-      away.length > 0 && heading('最近连接'),
+      this.info.others && all.filter((d) => d.online).length < 2 && note($('rescan').disabled ? tr('正在搜索局域网里的其他电脑…', 'Searching for other computers on the local network…') : tr('没有搜到其他电脑。请确认对方打开了 uulan 并允许被控，两台电脑在同一局域网。', 'No other computers found. Ensure uulan is open with remote control enabled on the same local network.')),
+      away.length > 0 && heading(tr('最近连接', 'Recent')),
       away.length > 0 && el('div', { class: 'devices' }, ...away.map(device)),
     ].filter(Boolean));
   }
@@ -141,7 +142,7 @@ export class Home {
     this.saved = this.saved.filter((x) => !this.same(x, d));
     store.set('devices', this.saved);
     this.draw();
-    toast(`已忘掉 ${d.name}`, { label: '撤销', run: () => {
+    toast(tr(`已忘掉 ${d.name}`, `Forgot ${d.name}`), { label: tr('撤销', 'Undo'), run: () => {
       this.saved = before;
       store.set('devices', this.saved);
       this.draw();
@@ -164,8 +165,8 @@ export class Home {
   /** `why`: what was wrong with the last one. */
   ask(d, why) {
     const box = $('password'), field = $('password-text');
-    $('password-title').textContent = `连接 ${d.name}`;
-    $('password-why').textContent = why ?? '输入那台电脑「本机」页上的密码';
+    $('password-title').textContent = tr(`连接 ${d.name}`, `Connect to ${d.name}`);
+    $('password-why').textContent = why ?? tr('输入那台电脑「本机」页上的密码', 'Enter the password shown on the Host tab of that computer');
     $('password-why').className = why ? 'bad' : 'dim';
     field.value = '';
     field.type = 'password';
@@ -196,50 +197,68 @@ export class Home {
     const flag = (key, title, small, off) => toggle(title, v[key] && !off, (on) => set(key, on), { note: small, off });
     const list = (key, title, rows, small) => select(title, rows, v[key], (id) => set(key, id), { note: small });
     const parts = [
-      heading('外观'),
-      card(el('div', { class: 'pad' }, segments([{ id: 'system', title: '跟随系统' }, { id: 'light', title: '浅色' }, { id: 'dark', title: '深色' }], store.get('theme', 'system'), theme, { label: '外观' }))),
-      heading('画面', '会话中也能改，改了马上保存'),
+      heading(tr('外观', 'Appearance')),
+      card(el('div', { class: 'pad' }, segments([
+        { id: 'system', title: tr('跟随系统', 'System') },
+        { id: 'light', title: tr('浅色', 'Light') },
+        { id: 'dark', title: tr('深色', 'Dark') },
+      ], store.get('theme', 'system'), theme, { label: tr('外观', 'Appearance') }))),
+      heading(tr('语言 / Language', 'Language')),
+      card(el('div', { class: 'pad' }, segments([
+        { id: 'system', title: tr('跟随系统', 'System') },
+        { id: 'zh', title: '简体中文' },
+        { id: 'en', title: 'English' },
+      ], langPref(), (p) => {
+        setLangPref(p);
+        if (this.info) $('via').textContent = tr(`由 ${this.info.name} 提供`, `Served by ${this.info.name}`);
+        $('rescan').lastChild.textContent = tr('刷新', 'Refresh');
+        this.draw();
+        this.s.setLang?.(langCode(p));
+        again();
+      }, { label: tr('语言', 'Language') }))),
+      heading(tr('画面', 'Video'), tr('会话中也能改，改了马上保存', 'Can also be changed during a session; saves immediately')),
       card(
         el('div', { class: 'pad' },
-          segments(stream.fps_choices.map((f) => ({ id: f, title: `${f}帧` })), v.fps, (f) => set('fps', f), { label: '帧率' }),
+          segments(stream.fps_choices.map((f) => ({ id: f, title: tr(`${f}帧`, `${f} fps`) })), v.fps, (f) => set('fps', f), { label: tr('帧率', 'Frame rate') }),
           segments(stream.qualities.map((q) => ({ id: q.id, title: q.label })), v.quality, (q) => {
             set('quality', q);
             again();
-          }, { label: '画质' })),
-        v.quality === 'Custom' && slider('码率上限', { value: v.custom_mbps, min: 2, max: 400, step: 2, say: (n) => `${n} Mbit/s`, set: (n) => set('custom_mbps', n) }),
-        list('max_resolution', '传输分辨率上限', stream.resolutions.map((r) => [r.id, r.label]), '对方显卡跟不上时再降低'),
-        list('codec', '编码', stream.codecs.map((c) => [c.id, c.label, c.id === 'Hevc' && !can.hevc]), can.hevc ? null : '这个浏览器不能解码 HEVC，用 H.264'),
-        flag('regions', '局部更新', can.regions ? '控制 Mac 时只传屏幕上变化的部分' : '这个浏览器用不了（需要 WebGPU 或 WebGL 2）', !can.regions),
-        flag('chroma_444', '4:4:4 清晰文字', can.regions_444 || can.hevc_444 ? '小字和彩色文字更清楚，占用更多带宽' : '这个浏览器拿不到完整的色彩', !can.regions_444 && !can.hevc_444),
-        flag('cursor_in_video', '光标画进视频', '默认用本地光标，鼠标手感不受画面延迟影响')),
-      heading('声音与剪贴板'),
-      card(flag('audio', '声音', '播放对方电脑的声音'), flag('clipboard', '剪贴板同步', '两边复制的文字和图片互通')),
+          }, { label: tr('画质', 'Quality') })),
+        v.quality === 'Custom' && slider(tr('码率上限', 'Bitrate limit'), { value: v.custom_mbps, min: 2, max: 400, step: 2, say: (n) => `${n} Mbit/s`, set: (n) => set('custom_mbps', n) }),
+        list('max_resolution', tr('传输分辨率上限', 'Max stream resolution'), stream.resolutions.map((r) => [r.id, r.label]), tr('对方显卡跟不上时再降低', 'Lower if the host encoder struggles')),
+        list('codec', tr('编码', 'Codec'), stream.codecs.map((c) => [c.id, c.label, c.id === 'Hevc' && !can.hevc]), can.hevc ? null : tr('这个浏览器不能解码 HEVC，用 H.264', 'This browser cannot decode HEVC; using H.264')),
+        flag('regions', tr('局部更新', 'Region updates'), can.regions ? tr('控制 Mac 时只传屏幕上变化的部分', 'Stream only changed screen regions from Mac hosts') : tr('这个浏览器用不了（需要 WebGPU 或 WebGL 2）', 'Unavailable in this browser (requires WebGPU or WebGL 2)'), !can.regions),
+        flag('chroma_444', tr('4:4:4 清晰文字', '4:4:4 Clear Text'), can.regions_444 || can.hevc_444 ? tr('小字和彩色文字更清楚，占用更多带宽', 'Sharper small and colored text; uses more bandwidth') : tr('这个浏览器拿不到完整的色彩', 'Full chroma is unavailable in this browser'), !can.regions_444 && !can.hevc_444),
+        flag('cursor_in_video', tr('光标画进视频', 'Render cursor in video'), tr('默认用本地光标，鼠标手感不受画面延迟影响', 'Uses a local cursor by default for zero input lag'))),
+      heading(tr('声音与剪贴板', 'Audio & Clipboard')),
+      card(flag('audio', tr('声音', 'Audio'), tr('播放对方电脑的声音', 'Play audio from the remote computer')), flag('clipboard', tr('剪贴板同步', 'Clipboard sync'), tr('两边复制的文字和图片互通', 'Share copied text and images between both sides'))),
     ];
     if (s.coarse) {
-      const mode = TOUCH_MODES.find((m) => m.id === s.prefs.mode);
-      parts.push(heading('触摸'), card(
-        el('div', { class: 'pad' }, segments(TOUCH_MODES, s.prefs.mode, (m) => {
+      const modes = touchModes();
+      const mode = modes.find((m) => m.id === s.prefs.mode);
+      parts.push(heading(tr('触摸', 'Touch')), card(
+        el('div', { class: 'pad' }, segments(modes, s.prefs.mode, (m) => {
           s.pref('mode', m);
           again();
         }), note(mode.note)),
-        s.prefs.mode === 'trackpad' && toggle('显示鼠标按键', s.prefs.buttons, (on) => s.pref('buttons', on)),
+        s.prefs.mode === 'trackpad' && toggle(tr('显示鼠标按键', 'Show mouse buttons'), s.prefs.buttons, (on) => s.pref('buttons', on)),
         speed(s),
-        toggle('自然滚动', s.prefs.natural, (on) => s.pref('natural', on), { note: '双指滑动时，画面跟着手指走' }),
-        s.buzzes && toggle('震动反馈', s.prefs.buzz, (on) => s.pref('buzz', on)),
-        select('自动隐藏工具栏', HIDING, s.prefs.hide, (id) => s.pref('hide', id)),
-        toggle('保持屏幕常亮', s.prefs.awake, (on) => s.pref('awake', on))));
+        toggle(tr('自然滚动', 'Natural scrolling'), s.prefs.natural, (on) => s.pref('natural', on), { note: tr('双指滑动时，画面跟着手指走', 'Content follows fingers when scrolling with two fingers') }),
+        s.buzzes && toggle(tr('震动反馈', 'Haptics'), s.prefs.buzz, (on) => s.pref('buzz', on)),
+        select(tr('自动隐藏工具栏', 'Auto-hide toolbar'), hidingChoices(), s.prefs.hide, (id) => s.pref('hide', id)),
+        toggle(tr('保持屏幕常亮', 'Keep screen awake'), s.prefs.awake, (on) => s.pref('awake', on))));
     } else {
       parts.push(...this.keyMap(v, again));
     }
     const has = !!store.get('privacy');
     parts.push(
-      heading('会话'),
+      heading(tr('会话', 'Session')),
       card(
-        flag('show_stats', '显示统计', s.coarse ? '帧率、码率和延迟，放在画面旁边的黑边里' : '窗口模式在标题栏，全屏时在右下角'),
-        !s.coarse && flag('show_toolbar', '全屏时显示悬浮按钮', '不用时缩进屏幕边缘一半，可以拖到任意一边'),
-        line('隐私屏图片', has ? '开启隐私屏时，对方屏幕显示你选的图片' : '开启隐私屏时，对方屏幕显示黑屏',
-          has ? el('button', { onclick: () => s.clearPrivacy() }, '恢复黑屏') : null, el('button', { onclick: () => s.pickPrivacy() }, has ? '更换…' : '选择…'))),
-      heading('关于'),
+        flag('show_stats', tr('显示统计', 'Show stats'), s.coarse ? tr('帧率、码率和延迟，放在画面旁边的黑边里', 'FPS, bitrate, and latency shown in the margin') : tr('窗口模式在标题栏，全屏时在右下角', 'Shown in the title bar or bottom-right in fullscreen')),
+        !s.coarse && flag('show_toolbar', tr('全屏时显示悬浮按钮', 'Show floating button in fullscreen'), tr('不用时缩进屏幕边缘一半，可以拖到任意一边', 'Tucks into any screen edge when idle')),
+        line(tr('隐私屏图片', 'Privacy screen image'), has ? tr('开启隐私屏时，对方屏幕显示你选的图片', 'Shown on the remote screen when Privacy Screen is enabled') : tr('开启隐私屏时，对方屏幕显示黑屏', 'Remote screen shows black when Privacy Screen is enabled'),
+          has ? el('button', { onclick: () => s.clearPrivacy() }, tr('恢复黑屏', 'Reset to black')) : null, el('button', { onclick: () => s.pickPrivacy() }, has ? tr('更换…', 'Change…') : tr('选择…', 'Choose…')))),
+      heading(tr('关于', 'About')),
       card(...about.map(([name, value, why]) => line(name, why, el('span', { class: 'value' }, value)))));
     $('settings').replaceChildren(...parts);
   }
@@ -257,13 +276,13 @@ export class Home {
       again();
     };
     return [
-      heading('按键映射', mac ? '控制 Windows 时，这台 Mac 的修饰键对应对方的哪个键' : '控制 Mac 时，这台电脑的修饰键对应对方的哪个键'),
+      heading(tr('按键映射', 'Key mapping'), mac ? tr('控制 Windows 时，这台 Mac 的修饰键对应对方的哪个键', 'Maps modifier keys on this Mac when controlling Windows') : tr('控制 Mac 时，这台电脑的修饰键对应对方的哪个键', 'Maps modifier keys on this computer when controlling a Mac')),
       card(
         ...KEYS.map((k) => select(own(k), KEYS.map((to) => [to[1], theirs(to)]), now[k[0]], (to) => {
           const other = KEYS.find(([key]) => now[key] === to)[0];
           set({ ...now, [other]: now[k[0]], [k[0]]: to });
         })),
-        go('还原默认按键', () => set({ ...USUAL }), { once: true, off: usual(now) })),
+        go(tr('还原默认按键', 'Reset keys to default'), () => set({ ...USUAL }), { once: true, off: usual(now) })),
     ];
   }
 }

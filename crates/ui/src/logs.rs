@@ -16,16 +16,31 @@ pub fn export(platform: &Platform, app: &str) -> Result<PathBuf> {
     let diag = (platform.diagnostics)();
     let now = chrono::Local::now();
     let mut zip = Zip::new(dos_time(&now));
-    let mut info = format!(
-        "uulan {}\n系统 {}\n设备名 {}\n导出时间 {}\n",
-        crate::view::app_version(),
-        if cfg!(target_os = "macos") { "macOS" } else { "Windows" },
-        platform.device_name,
-        now.format("%Y-%m-%d %H:%M:%S %:z"),
-    );
+    let en = uulan_core::i18n::is_en();
+    let mut info = if en {
+        format!(
+            "uulan {}\nOS {}\nDevice {}\nExported {}\n",
+            crate::view::app_version(),
+            if cfg!(target_os = "macos") { "macOS" } else { "Windows" },
+            platform.device_name,
+            now.format("%Y-%m-%d %H:%M:%S %:z"),
+        )
+    } else {
+        format!(
+            "uulan {}\n系统 {}\n设备名 {}\n导出时间 {}\n",
+            crate::view::app_version(),
+            if cfg!(target_os = "macos") { "macOS" } else { "Windows" },
+            platform.device_name,
+            now.format("%Y-%m-%d %H:%M:%S %:z"),
+        )
+    };
     if let Some(host) = &platform.host {
         for p in host.permissions() {
-            info += &format!("权限 {}：{}\n", p.name, if p.granted { "已允许" } else { "未允许" });
+            if en {
+                info += &format!("Permission {}: {}\n", p.name, if p.granted { "Granted" } else { "Not granted" });
+            } else {
+                info += &format!("权限 {}：{}\n", p.name, if p.granted { "已允许" } else { "未允许" });
+            }
         }
     }
     info += &format!("\n{}\n\n{}\n", app.trim_end(), diag.system.trim_end());
@@ -36,16 +51,26 @@ pub fn export(platform: &Platform, app: &str) -> Result<PathBuf> {
             let entry = if label.is_empty() { name } else { format!("{label}/{name}") };
             match read_tail(&path, MAX_FILE) {
                 Ok(data) => {
-                    packed.push(format!("{entry}（{} 字节）", data.len()));
+                    if en {
+                        packed.push(format!("{entry} ({} bytes)", data.len()));
+                    } else {
+                        packed.push(format!("{entry}（{} 字节）", data.len()));
+                    }
                     zip.add(&entry, &data)?;
                 }
-                Err(e) => packed.push(format!("{entry}：读取失败 {e:#}")),
+                Err(e) => {
+                    if en {
+                        packed.push(format!("{entry}: read failed {e:#}"));
+                    } else {
+                        packed.push(format!("{entry}：读取失败 {e:#}"));
+                    }
+                }
             }
         }
     }
-    info += "\n打包的日志：\n";
+    info += if en { "\nIncluded logs:\n" } else { "\n打包的日志：\n" };
     if packed.is_empty() {
-        info += "（没有找到日志文件）\n";
+        info += if en { "(no log files found)\n" } else { "（没有找到日志文件）\n" };
     }
     for p in &packed {
         info += &format!("  {p}\n");
@@ -53,12 +78,19 @@ pub fn export(platform: &Platform, app: &str) -> Result<PathBuf> {
     zip.add("system-info.txt", info.as_bytes())?;
 
     let dir = diag.save_dir.unwrap_or_else(std::env::temp_dir);
-    std::fs::create_dir_all(&dir).with_context(|| format!("创建 {}", dir.display()))?;
-    let name = format!("uulan-日志-{}-{}.zip", file_safe(&platform.device_name), now.format("%Y%m%d-%H%M%S"));
+    std::fs::create_dir_all(&dir).with_context(|| {
+        if en { format!("create {}", dir.display()) } else { format!("创建 {}", dir.display()) }
+    })?;
+    let prefix = if en { "uulan-logs" } else { "uulan-日志" };
+    let name = format!("{prefix}-{}-{}.zip", file_safe(&platform.device_name), now.format("%Y%m%d-%H%M%S"));
     let path = dir.join(name);
     let part = path.with_extension("zip.part");
-    std::fs::write(&part, zip.finish()).with_context(|| format!("写入 {}", part.display()))?;
-    std::fs::rename(&part, &path).with_context(|| format!("写入 {}", path.display()))?;
+    std::fs::write(&part, zip.finish()).with_context(|| {
+        if en { format!("write {}", part.display()) } else { format!("写入 {}", part.display()) }
+    })?;
+    std::fs::rename(&part, &path).with_context(|| {
+        if en { format!("write {}", path.display()) } else { format!("写入 {}", path.display()) }
+    })?;
     Ok(path)
 }
 
@@ -86,7 +118,12 @@ fn read_tail(path: &Path, max: u64) -> Result<Vec<u8>> {
     let len = f.metadata()?.len();
     let mut out = Vec::new();
     if len > max {
-        out.extend_from_slice(format!("…（前面 {} 字节省略）\n", len - max).as_bytes());
+        let note = if uulan_core::i18n::is_en() {
+            format!("… (first {} bytes omitted)\n", len - max)
+        } else {
+            format!("…（前面 {} 字节省略）\n", len - max)
+        };
+        out.extend_from_slice(note.as_bytes());
         f.seek(SeekFrom::Start(len - max))?;
     }
     f.take(max).read_to_end(&mut out)?;
@@ -215,7 +252,7 @@ mod tests {
         assert_eq!(read_tail(&p, 100).unwrap(), b"0123456789");
         let t = String::from_utf8(read_tail(&p, 4).unwrap()).unwrap();
         assert!(t.ends_with("\n6789"), "{t}");
-        assert!(t.contains("6 字节"), "{t}");
+        assert!(t.contains("6 字节") || t.contains("6 bytes"), "{t}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -247,13 +284,14 @@ mod tests {
             }),
             host: None,
             session_command: None,
+            set_language: None,
             diagnostics: std::sync::Arc::new(move || crate::Diagnostics {
                 log_dirs: vec![("app", a.clone()), ("service", v.clone()), ("gone", PathBuf::from("/nonexistent/uulan"))],
                 system: "显卡：Microsoft Basic Render Driver".into(),
                 save_dir: Some(o.clone()),
             }),
         };
-        let zip = export(&platform, "允许被控：开").unwrap();
+        let zip = uulan_core::i18n::with_lang(uulan_core::i18n::Lang::Zh, || export(&platform, "允许被控：开")).unwrap();
         assert_eq!(zip.parent(), Some(out.as_path()));
         let name = zip.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.starts_with("uulan-日志-PC-1-") && name.ends_with(".zip"), "{name}");
@@ -269,6 +307,9 @@ mod tests {
             assert!(info.contains("设备名 PC/1") && info.contains("允许被控：开") && info.contains("Basic Render Driver"), "{info}");
             assert!(info.contains("service/system-host.log"), "{info}");
         }
+        let zip_en = uulan_core::i18n::with_lang(uulan_core::i18n::Lang::En, || export(&platform, "Allow remote control: on")).unwrap();
+        let name_en = zip_en.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name_en.starts_with("uulan-logs-PC-1-") && name_en.ends_with(".zip"), "{name_en}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

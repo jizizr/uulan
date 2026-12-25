@@ -47,10 +47,16 @@ pub struct Gateway {
 impl Gateway {
     /// Listens above `server`'s port. `dir`: where the page's certificate is kept.
     pub fn start(server: Arc<Server>, dir: &Path) -> Result<Gateway> {
-        anyhow::ensure!(available(), "这个版本没有包含网页控制端");
+        anyhow::ensure!(available(), "{}", uulan_core::i18n::tr("这个版本没有包含网页控制端", "This build does not include the web viewer"));
         let port = server.port() + PORT_ABOVE;
         let certs = Certs::load(dir)?;
-        let listener = socket(Type::STREAM, port).and_then(|s| s.listen(64).map(|()| s)).with_context(|| format!("网页控制端用不了端口 {port}（TCP）：可能被别的程序占用了"))?;
+        let listener = socket(Type::STREAM, port).and_then(|s| s.listen(64).map(|()| s)).with_context(|| {
+            if uulan_core::i18n::is_en() {
+                format!("Web viewer cannot bind TCP port {port}: it may be in use by another app")
+            } else {
+                format!("网页控制端用不了端口 {port}（TCP）：可能被别的程序占用了")
+            }
+        })?;
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         // Without WebTransport the page still works, over WebSockets.
         let endpoint = {

@@ -13,6 +13,7 @@ import android.os.IBinder
 import com.uulan.app.MainActivity
 import com.uulan.app.R
 import com.uulan.app.core.SessionEngine
+import com.uulan.app.model.L10n
 
 /**
  * Connected-device foreground service that keeps the active remote desktop session alive
@@ -115,7 +116,7 @@ class SessionService : Service() {
             )
             return Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_session)
-                .setContentTitle(context.getString(R.string.session_notification_title, name.ifBlank { "远程桌面" }))
+                .setContentTitle(context.getString(R.string.session_notification_title, name.ifBlank { com.uulan.app.model.L10n.tr("远程桌面", "Remote desktop") }))
                 .setContentText(context.getString(R.string.session_notification_text))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

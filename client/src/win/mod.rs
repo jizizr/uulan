@@ -834,7 +834,7 @@ pub fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
             end.error = out.error;
         }
         Err(e) => {
-            let msg = in_words(&e, "打开远程窗口时");
+            let msg = in_words(&e, uulan_core::i18n::tr("打开远程窗口时", "while opening remote window"));
             log_crumb(&format!("session_err {e:#}"));
             end.error = Some(msg);
         }
@@ -842,26 +842,50 @@ pub fn run_session(mut req: SessionRequest, ctl: SessionCtl) -> SessionEnd {
     end
 }
 
-/// A viewer-side failure for the user: as is when it already explains itself (in Chinese), else
+/// Marker error for messages that are already written for the user (in Chinese or English),
+/// so `in_words` / `decoder_error` pass them through instead of double-wrapping ASCII English text.
+#[derive(Debug)]
+pub(crate) struct UserError(pub String);
+
+impl std::fmt::Display for UserError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for UserError {}
+
+/// A viewer-side failure for the user: as is when it already explains itself, else
 /// the technical text inside a sentence saying where it broke and what to do.
 fn in_words(e: &anyhow::Error, when: &str) -> String {
     let msg = format!("{e:#}");
-    if !e.to_string().is_ascii() {
+    if e.chain().any(|c| c.is::<UserError>()) || !e.to_string().is_ascii() {
         return msg;
     }
-    format!("{when}出错了（{msg}）。可以再连一次；一直这样的话，在「关于 › 导出日志」后把日志发给开发者")
+    if uulan_core::i18n::is_en() {
+        format!("An error occurred {when} ({msg}). Try reconnecting; if it persists, choose \"About › Export Logs\" and send the logs to the developer.")
+    } else {
+        format!("{when}出错了（{msg}）。可以再连一次；一直这样的话，在「关于 › 导出日志」后把日志发给开发者")
+    }
 }
 
 /// The video decoder couldn't be opened.
 fn decoder_error(e: anyhow::Error, hevc: bool) -> anyhow::Error {
-    if !e.to_string().is_ascii() {
+    if e.chain().any(|c| c.is::<UserError>()) || !e.to_string().is_ascii() {
         return e; // already says why (no HEVC decoder or extension)
     }
     let (codec, other) = if hevc { ("HEVC", "H.264") } else { ("H.264", "HEVC") };
-    e.context(format!(
-        "这台电脑打不开 {codec} 硬件解码，没法显示画面：显卡驱动没装好，或显卡不支持（没有显卡的电脑、虚拟机）。\
-         更新显卡驱动，或在连接设置里把编码换成 {other} 试试"
-    ))
+    e.context(UserError(if uulan_core::i18n::is_en() {
+        format!(
+            "Failed to open {codec} hardware decoder on this PC (missing/outdated GPU driver or unsupported hardware). \
+             Update the GPU driver or try switching codec to {other}."
+        )
+    } else {
+        format!(
+            "这台电脑打不开 {codec} 硬件解码，没法显示画面：显卡驱动没装好，或显卡不支持（没有显卡的电脑、虚拟机）。\
+             更新显卡驱动，或在连接设置里把编码换成 {other} 试试"
+        )
+    }))
 }
 
 fn session(req: SessionRequest, ctl: SessionCtl, client: Client) -> Result<window::Outcome> {
@@ -894,7 +918,10 @@ fn session(req: SessionRequest, ctl: SessionCtl, client: Client) -> Result<windo
     // window, installing WH_KEYBOARD_LL, or minimizing eframe's OpenGL launcher window.
     log_crumb("renderer_new_start");
     let renderer = renderer::Renderer::new(ui.video_hwnd(), shared.size(), shared.vsync.load(Relaxed))
-        .context("这台电脑没法用 Direct3D 11 显示画面：显卡驱动没装好，或是在远程桌面 / 虚拟机里")?;
+        .context(UserError(uulan_core::i18n::tr(
+            "这台电脑没法用 Direct3D 11 显示画面：显卡驱动没装好，或是在远程桌面 / 虚拟机里",
+            "Cannot display video with Direct3D 11 on this PC (missing GPU driver, RDP session, or VM)",
+        ).to_string()))?;
     shared.tearing.store(renderer.tearing(), Relaxed);
     log_crumb("renderer_new_ok");
 
@@ -910,7 +937,7 @@ fn session(req: SessionRequest, ctl: SessionCtl, client: Client) -> Result<windo
         std::thread::Builder::new().name("render".into()).spawn(move || {
             if let Err(e) = render_thread(renderer, &shared, stream_rx, hwnd) {
                 log_crumb(&format!("render_fatal {e:#}"));
-                let msg = in_words(&e, "显示画面时");
+                let msg = in_words(&e, uulan_core::i18n::tr("显示画面时", "while rendering video"));
                 if !shared.quit.load(Relaxed) {
                     *shared.fatal.lock().unwrap() = Some(msg);
                     post(hwnd, WM_APP_FATAL, 0);
@@ -994,7 +1021,10 @@ fn open_decoder(
         return Ok((decoder::Decoder::new(&renderer.device, s.hevc, w, h, s.fps)?, None));
     }
     let d = decoder::Decoder::prompt(&renderer.device, s.hevc, w, h, s.fps)
-        .context("无法初始化局部更新所需的逐帧即时解码器")?;
+        .context(UserError(uulan_core::i18n::tr(
+            "无法初始化局部更新所需的逐帧即时解码器",
+            "Failed to initialize low-latency decoder for Region updates",
+        ).to_string()))?;
     let canvas = regions::Canvas::new(&renderer.device, s.chroma_444)?;
     let r = regions::Regions::new(&renderer.device, s.hevc, (w, h), s.fps)?;
     Ok((d, Some((canvas, r))))
@@ -1006,7 +1036,10 @@ fn render_thread(renderer: renderer::Renderer, shared: &Shared, streams: Receive
     // on both normal exit and early `?` error returns.
     let _com = ComGuard::init();
     let _mf = MfGuard::startup()
-        .context("这台电脑的 Windows 缺少媒体功能（N / KN 版系统），装上「媒体功能包」才能显示画面")?;
+        .context(UserError(uulan_core::i18n::tr(
+            "这台电脑的 Windows 缺少媒体功能（N / KN 版系统），装上「媒体功能包」才能显示画面",
+            "This Windows PC is missing media features (N / KN edition). Install the Media Feature Pack to display video.",
+        ).to_string()))?;
     let mut renderer = renderer;
     unsafe {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);

@@ -26,21 +26,39 @@ pub struct SessionRequest {
 }
 
 /// T_SECURE_DESKTOP: what the viewer shows while the host can't capture its lock screen.
-pub const SECURE_DESKTOP_NOTICE: &str =
-    "对方电脑锁屏了或弹出了 UAC 授权窗口，要在对方电脑上安装 uulan 系统服务才能看到和操作";
-
-/// T_INPUT_BLOCKED: what the viewer shows while the host's input can't reach `app`.
-pub fn input_blocked_notice(app: &str) -> String {
-    format!(
-        "对方电脑前台是以管理员身份运行的「{app}」，Windows 拦下了远程的鼠标键盘；\
-         要在对方电脑上安装 uulan 系统服务（或以管理员身份运行 uulan）才能操作它"
+pub fn secure_desktop_notice() -> &'static str {
+    crate::i18n::tr(
+        "对方电脑锁屏了或弹出了 UAC 授权窗口，要在对方电脑上安装 uulan 系统服务才能看到和操作",
+        "The remote computer is locked or showing a UAC prompt. Install the uulan system service on the remote computer to view and control it.",
     )
 }
 
+/// T_INPUT_BLOCKED: what the viewer shows while the host's input can't reach `app`.
+pub fn input_blocked_notice(app: &str) -> String {
+    if crate::i18n::is_en() {
+        format!(
+            "\"{app}\" is running as administrator on the remote computer, so Windows is blocking remote input. \
+             Install the uulan system service (or run uulan as administrator) on the remote computer to control it."
+        )
+    } else {
+        format!(
+            "对方电脑前台是以管理员身份运行的「{app}」，Windows 拦下了远程的鼠标键盘；\
+             要在对方电脑上安装 uulan 系统服务（或以管理员身份运行 uulan）才能操作它"
+        )
+    }
+}
+
 /// HelloAck status 3 from a host too old to say why (newer hosts send the reason after the status).
-pub const OLD_HOST_START_FAILED: &str = "被控端没能开始抓屏和编码。它的 uulan 版本较旧，没有说明原因；\
-     常见原因：Mac 没给 uulan「屏幕录制」权限，或显示器在睡眠；Windows 电脑没有可用的显卡硬件编码器（没装显卡驱动、虚拟机）。\
-     把被控端更新到最新版，就能在这里看到具体原因";
+pub fn old_host_start_failed() -> &'static str {
+    crate::i18n::tr(
+        "被控端没能开始抓屏和编码。它的 uulan 版本较旧，没有说明原因；\
+         常见原因：Mac 没给 uulan「屏幕录制」权限，或显示器在睡眠；Windows 电脑没有可用的显卡硬件编码器（没装显卡驱动、虚拟机）。\
+         把被控端更新到最新版，就能在这里看到具体原因",
+        "The host failed to start screen capture and encoding. Its uulan version is too old to report the exact reason. \
+         Common causes: on macOS, Screen Recording permission is not granted or the display is asleep; on Windows, no hardware video encoder is available (missing GPU driver or VM). \
+         Update the host to the latest version to see the specific reason.",
+    )
+}
 
 /// A refused HelloAck in words: the host's own reason when it sent one (after the status byte),
 /// else what the status means.
@@ -50,63 +68,147 @@ pub fn hello_refused(status: u8, reason: &[u8]) -> String {
         return reason;
     }
     match status {
-        1 => "密码不对：请输入对方 uulan「本机」页（或菜单栏 / 托盘图标）里显示的密码".into(),
-        2 => "两边的 uulan 版本不一致，连不上：请把两台设备上的 uulan 都更新到最新版".into(),
-        4 => SECURE_DESKTOP_NOTICE.into(),
-        _ => OLD_HOST_START_FAILED.into(),
+        1 => crate::i18n::tr(
+            "密码不对：请输入对方 uulan「本机」页（或菜单栏 / 托盘图标）里显示的密码",
+            "Incorrect password: enter the password shown on the remote uulan Host page (or menu bar / tray icon).",
+        )
+        .into(),
+        2 => crate::i18n::tr(
+            "两边的 uulan 版本不一致，连不上：请把两台设备上的 uulan 都更新到最新版",
+            "Incompatible uulan versions: please update uulan to the latest version on both devices.",
+        )
+        .into(),
+        4 => secure_desktop_notice().into(),
+        _ => old_host_start_failed().into(),
     }
 }
 
 /// The TCP connect to `addr` failed.
 pub fn connect_failed(addr: std::net::SocketAddr, e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
-    // macOS / iOS: without the 本地网络 (Local Network) permission, connecting to a LAN address
+    let en = crate::i18n::is_en();
+    // macOS / iOS: without the Local Network permission, connecting to a LAN address
     // fails as if the host were unreachable.
     let local_network = if cfg!(any(target_os = "macos", target_os = "ios")) {
-        "；这台设备是苹果系统的话，还要在 系统设置 › 隐私与安全性 › 本地网络 里允许 uulan"
+        if en {
+            ". On Apple devices, also allow uulan in System Settings › Privacy & Security › Local Network"
+        } else {
+            "；这台设备是苹果系统的话，还要在 系统设置 › 隐私与安全性 › 本地网络 里允许 uulan"
+        }
     } else {
         ""
     };
     match e.kind() {
-        TimedOut => format!(
-            "连接 {addr} 超时：对方电脑没开机、不在同一个局域网，或被防火墙挡住了\
-             （Windows 第一次打开 uulan 时，防火墙弹窗要允许它访问「专用网络」）"
-        ),
-        ConnectionRefused => format!(
-            "{addr} 拒绝了连接：那台电脑开着，但没有运行 uulan 或没打开「允许被控」，或者端口不是 {}",
-            addr.port()
-        ),
-        HostUnreachable | NetworkUnreachable => {
-            format!("连不上 {addr}：网络不通。确认两台设备在同一个局域网、地址没写错{local_network}")
+        TimedOut => {
+            if en {
+                format!(
+                    "Connection to {addr} timed out: the remote computer may be off, on a different LAN, or blocked by a firewall \
+                     (on Windows, allow uulan on Private networks when prompted)."
+                )
+            } else {
+                format!(
+                    "连接 {addr} 超时：对方电脑没开机、不在同一个局域网，或被防火墙挡住了\
+                     （Windows 第一次打开 uulan 时，防火墙弹窗要允许它访问「专用网络」）"
+                )
+            }
         }
-        PermissionDenied => format!("连不上 {addr}：系统不允许 uulan 访问这个网络{local_network}"),
-        AddrNotAvailable => format!("{addr} 不是能连接的地址，请检查 IP"),
-        _ => format!("无法连接 {addr}：{e}"),
+        ConnectionRefused => {
+            if en {
+                format!(
+                    "{addr} refused the connection: the computer is reachable, but uulan is not running, \"Allow remote control\" is off, or the port is not {}.",
+                    addr.port()
+                )
+            } else {
+                format!(
+                    "{addr} 拒绝了连接：那台电脑开着，但没有运行 uulan 或没打开「允许被控」，或者端口不是 {}",
+                    addr.port()
+                )
+            }
+        }
+        HostUnreachable | NetworkUnreachable => {
+            if en {
+                format!("Cannot reach {addr}: network is unreachable. Make sure both devices are on the same LAN and the address is correct{local_network}")
+            } else {
+                format!("连不上 {addr}：网络不通。确认两台设备在同一个局域网、地址没写错{local_network}")
+            }
+        }
+        PermissionDenied => {
+            if en {
+                format!("Cannot reach {addr}: the OS denied uulan access to this network{local_network}")
+            } else {
+                format!("连不上 {addr}：系统不允许 uulan 访问这个网络{local_network}")
+            }
+        }
+        AddrNotAvailable => {
+            if en {
+                format!("{addr} is not a valid address to connect to. Please check the IP.")
+            } else {
+                format!("{addr} 不是能连接的地址，请检查 IP")
+            }
+        }
+        _ => {
+            if en {
+                format!("Could not connect to {addr}: {e}")
+            } else {
+                format!("无法连接 {addr}：{e}")
+            }
+        }
     }
 }
 
 /// The host's name or address didn't resolve to an IPv4 address.
 pub fn host_not_found(host: &str) -> String {
-    format!("找不到「{host}」：地址写错了，或这个名字在局域网里解析不出来，试试直接填对方的 IPv4 地址")
+    if crate::i18n::is_en() {
+        format!("Could not find \"{host}\": the address may be wrong or cannot be resolved on this LAN. Try entering its IPv4 address directly.")
+    } else {
+        format!("找不到「{host}」：地址写错了，或这个名字在局域网里解析不出来，试试直接填对方的 IPv4 地址")
+    }
 }
 
 /// The control connection broke mid-session (without a T_BYE / T_HOST_ERROR first).
 pub fn connection_broke(e: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     match e.kind() {
-        UnexpectedEof => "被控端关闭了连接（对方退出了 uulan、关掉了「允许被控」，或那台电脑睡眠 / 关机了）".into(),
-        ConnectionReset | ConnectionAborted => "连接被重置：对方的 uulan 退出了，或网络中断了".into(),
-        TimedOut | HostUnreachable | NetworkUnreachable => "和被控端失去联系：网络断了，或对方电脑睡眠 / 断网了".into(),
-        _ => format!("和被控端的连接断了：{e}"),
+        UnexpectedEof => crate::i18n::tr(
+            "被控端关闭了连接（对方退出了 uulan、关掉了「允许被控」，或那台电脑睡眠 / 关机了）",
+            "The host closed the connection (uulan quit, \"Allow remote control\" was turned off, or the computer went to sleep / shut down).",
+        )
+        .into(),
+        ConnectionReset | ConnectionAborted => crate::i18n::tr(
+            "连接被重置：对方的 uulan 退出了，或网络中断了",
+            "Connection reset: the remote uulan quit or the network was interrupted.",
+        )
+        .into(),
+        TimedOut | HostUnreachable | NetworkUnreachable => crate::i18n::tr(
+            "和被控端失去联系：网络断了，或对方电脑睡眠 / 断网了",
+            "Lost contact with the host: the network dropped or the remote computer went to sleep / offline.",
+        )
+        .into(),
+        _ => {
+            if crate::i18n::is_en() {
+                format!("Disconnected from host: {e}")
+            } else {
+                format!("和被控端的连接断了：{e}")
+            }
+        }
     }
 }
 
 /// Why the host closed the session (T_BYE).
 pub fn bye_message(code: u8) -> &'static str {
     match code {
-        crate::proto::BYE_REPLACED => "另一台设备连接了被控端，本会话已被顶替",
-        crate::proto::BYE_CLOSED_ON_HOST => "被控端那边断开了连接",
-        _ => "被控端结束了会话",
+        crate::proto::BYE_REPLACED => crate::i18n::tr(
+            "另一台设备连接了被控端，本会话已被顶替",
+            "Another device connected to the host, replacing this session.",
+        ),
+        crate::proto::BYE_CLOSED_ON_HOST => crate::i18n::tr(
+            "被控端那边断开了连接",
+            "Disconnected from the host side.",
+        ),
+        _ => crate::i18n::tr(
+            "被控端结束了会话",
+            "The host ended the session.",
+        ),
     }
 }
 
@@ -143,11 +245,28 @@ pub const SUPER_SCREENS: [(&str, Screen); 7] = [
     ("5120 × 1440（32:9 超宽）HiDPI", (5120, 1440, 200)),
 ];
 
+pub fn super_screen_label(index: usize) -> &'static str {
+    match index {
+        0 => crate::i18n::tr("和本机屏幕一样（最清晰）", "Match this screen (sharpest)"),
+        1 => "2560 × 1440",
+        2 => crate::i18n::tr("3440 × 1440（21:9 超宽）", "3440 × 1440 (21:9 Ultrawide)"),
+        3 => crate::i18n::tr("3840 × 2160（4K）", "3840 × 2160 (4K)"),
+        4 => crate::i18n::tr("3840 × 2160（4K）HiDPI", "3840 × 2160 (4K) HiDPI"),
+        5 => crate::i18n::tr("5120 × 1440（32:9 超宽）", "5120 × 1440 (32:9 Ultrawide)"),
+        6 => crate::i18n::tr("5120 × 1440（32:9 超宽）HiDPI", "5120 × 1440 (32:9 Ultrawide) HiDPI"),
+        _ => SUPER_SCREENS.get(index).map_or("", |(n, _)| *n),
+    }
+}
+
 /// Those of SUPER_SCREENS a host with this OS is offered, with their index there. Windows picks the
 /// scale itself (and keeps what its user changes it to), so there is no HiDPI one to choose.
 pub fn super_screens(host_os: u8) -> impl Iterator<Item = (usize, &'static str, Screen)> {
     let windows = host_os == crate::proto::OS_WINDOWS;
-    SUPER_SCREENS.iter().enumerate().map(|(k, (name, size))| (k, *name, *size)).filter(move |(_, _, size)| !windows || size.2 <= 100)
+    SUPER_SCREENS
+        .iter()
+        .enumerate()
+        .map(|(k, (_, size))| (k, super_screen_label(k), *size))
+        .filter(move |(_, _, size)| !windows || size.2 <= 100)
 }
 
 impl Privacy {
@@ -177,10 +296,10 @@ impl Privacy {
         self.fallback = false;
         self.screen = None;
         let note = match self.asked {
-            PRIVACY_MODE_OFF if mode == PRIVACY_MODE_DISPLAYS_OFF => "正在恢复对方的显示器…",
-            PRIVACY_MODE_OFF => "正在关闭隐私屏…",
-            PRIVACY_MODE_DISPLAYS_OFF => "正在关闭对方的显示器（熄屏要几秒）…",
-            _ => "正在开启隐私屏…",
+            PRIVACY_MODE_OFF if mode == PRIVACY_MODE_DISPLAYS_OFF => crate::i18n::tr("正在恢复对方的显示器…", "Restoring remote displays…"),
+            PRIVACY_MODE_OFF => crate::i18n::tr("正在关闭隐私屏…", "Turning off privacy screen…"),
+            PRIVACY_MODE_DISPLAYS_OFF => crate::i18n::tr("正在关闭对方的显示器（熄屏要几秒）…", "Turning off remote displays (takes a few seconds)…"),
+            _ => crate::i18n::tr("正在开启隐私屏…", "Turning on privacy screen…"),
         };
         (self.asked, note)
     }
@@ -196,7 +315,7 @@ impl Privacy {
         self.asked = PRIVACY_MODE_DISPLAYS_OFF;
         self.fallback = false;
         self.screen = Some(screen);
-        (self.asked, "正在切换到超级屏（要几秒）…")
+        (self.asked, crate::i18n::tr("正在切换到超级屏（要几秒）…", "Switching to Super Screen (takes a few seconds)…"))
     }
 
     /// The mode to ask for again after an in-place reconnect, if any. (A host that leaves it on
@@ -224,24 +343,44 @@ impl Privacy {
                 self.fallback = true;
                 return (None, Some(PRIVACY_MODE_COVER));
             }
-            PRIVACY_ON if fallback => {
-                "对方的 uulan 版本较旧，不支持熄屏，已改用隐私屏：对方的显示器盖住了"
-            }
+            PRIVACY_ON if fallback => crate::i18n::tr(
+                "对方的 uulan 版本较旧，不支持熄屏，已改用隐私屏：对方的显示器盖住了",
+                "The host's uulan version is too old for Display Off. Using Privacy Screen instead: the remote display is covered.",
+            ),
             PRIVACY_ON if asked == PRIVACY_MODE_DISPLAYS_OFF => {
-                let what = if self.screen.take().is_some() { "开不了超级屏" } else { "没法熄屏" };
-                let why = if why.is_empty() { "Windows 要装 uulan 系统服务和虚拟显示器驱动" } else { why };
-                return (Some(format!("对方电脑{what}（{why}），已改用隐私屏：对方的显示器盖住了")), None);
+                if crate::i18n::is_en() {
+                    let what = if self.screen.take().is_some() { "cannot start Super Screen" } else { "cannot turn off displays" };
+                    let why = if why.is_empty() { "Windows requires the uulan system service and virtual display driver" } else { why };
+                    return (Some(format!("The remote computer {what} ({why}). Using Privacy Screen instead: the remote display is covered.")), None);
+                } else {
+                    let what = if self.screen.take().is_some() { "开不了超级屏" } else { "没法熄屏" };
+                    let why = if why.is_empty() { "Windows 要装 uulan 系统服务和虚拟显示器驱动" } else { why };
+                    return (Some(format!("对方电脑{what}（{why}），已改用隐私屏：对方的显示器盖住了")), None);
+                }
             }
-            PRIVACY_ON if was != PRIVACY_ON => "隐私屏已开启：对方的显示器盖住了，看不到这边的操作",
-            PRIVACY_DISPLAYS_OFF if asked == PRIVACY_MODE_DISPLAYS_OFF && self.screen.is_some() => {
-                "超级屏已开启：对方的窗口都集中到这一块屏幕上，对方的显示器不出画面"
-            }
-            PRIVACY_DISPLAYS_OFF if was != PRIVACY_DISPLAYS_OFF => "已熄屏：对方的显示器不出画面了，操作照常",
-            PRIVACY_OFF if was == PRIVACY_DISPLAYS_OFF => "已恢复对方的显示器",
-            PRIVACY_OFF if was == PRIVACY_ON => "隐私屏已关闭",
-            PRIVACY_UNSUPPORTED => "对方的系统不支持隐私屏",
-            PRIVACY_OFF_AT_HOST if was == PRIVACY_DISPLAYS_OFF => "对方电脑前的人按快捷键恢复了显示器（熄屏已关闭）",
-            PRIVACY_OFF_AT_HOST => "对方电脑前的人按快捷键关掉了隐私屏",
+            PRIVACY_ON if was != PRIVACY_ON => crate::i18n::tr(
+                "隐私屏已开启：对方的显示器盖住了，看不到这边的操作",
+                "Privacy Screen enabled: the remote display is covered.",
+            ),
+            PRIVACY_DISPLAYS_OFF if asked == PRIVACY_MODE_DISPLAYS_OFF && self.screen.is_some() => crate::i18n::tr(
+                "超级屏已开启：对方的窗口都集中到这一块屏幕上，对方的显示器不出画面",
+                "Super Screen enabled: remote windows are moved to this virtual screen and physical displays are off.",
+            ),
+            PRIVACY_DISPLAYS_OFF if was != PRIVACY_DISPLAYS_OFF => crate::i18n::tr(
+                "已熄屏：对方的显示器不出画面了，操作照常",
+                "Displays turned off: remote screens are dark; control continues normally.",
+            ),
+            PRIVACY_OFF if was == PRIVACY_DISPLAYS_OFF => crate::i18n::tr("已恢复对方的显示器", "Remote displays restored."),
+            PRIVACY_OFF if was == PRIVACY_ON => crate::i18n::tr("隐私屏已关闭", "Privacy Screen turned off."),
+            PRIVACY_UNSUPPORTED => crate::i18n::tr("对方的系统不支持隐私屏", "The remote system does not support Privacy Screen."),
+            PRIVACY_OFF_AT_HOST if was == PRIVACY_DISPLAYS_OFF => crate::i18n::tr(
+                "对方电脑前的人按快捷键恢复了显示器（熄屏已关闭）",
+                "Someone at the remote computer pressed the hotkey to restore displays (Display Off disabled).",
+            ),
+            PRIVACY_OFF_AT_HOST => crate::i18n::tr(
+                "对方电脑前的人按快捷键关掉了隐私屏",
+                "Someone at the remote computer pressed the hotkey to turn off Privacy Screen.",
+            ),
             _ => return (None, None),
         };
         (Some(note.into()), None)
@@ -360,44 +499,61 @@ mod tests {
     fn refused_hello_uses_the_hosts_reason() {
         assert_eq!(hello_refused(3, "对方电脑没有可用的硬件视频编码器".as_bytes()), "对方电脑没有可用的硬件视频编码器");
         // Older hosts send the status alone.
-        assert!(hello_refused(1, b"").starts_with("密码不对"));
-        assert!(hello_refused(2, b"  ").contains("版本不一致"));
-        assert_eq!(hello_refused(4, b""), SECURE_DESKTOP_NOTICE);
-        assert_eq!(hello_refused(3, b""), OLD_HOST_START_FAILED);
-        assert_eq!(hello_refused(9, b""), OLD_HOST_START_FAILED);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert!(hello_refused(1, b"").starts_with("密码不对"));
+            assert!(hello_refused(2, b"  ").contains("版本不一致"));
+            assert_eq!(hello_refused(4, b""), secure_desktop_notice());
+            assert_eq!(hello_refused(3, b""), old_host_start_failed());
+            assert_eq!(hello_refused(9, b""), old_host_start_failed());
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert!(hello_refused(1, b"").starts_with("Incorrect password"));
+            assert!(hello_refused(2, b"  ").contains("Incompatible uulan versions"));
+            assert_eq!(hello_refused(4, b""), secure_desktop_notice());
+            assert_eq!(hello_refused(3, b""), old_host_start_failed());
+        });
     }
 
     #[test]
     fn privacy_answers() {
         use crate::proto::*;
-        let mut p = Privacy::default();
-        assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_DISPLAYS_OFF);
-        // A host too old for 熄屏 takes it as off: ask for the cover instead, and explain once
-        // the cover comes up (so the fallback note isn't overwritten 2 ms later).
-        let (note, resend) = p.on_state(PRIVACY_OFF, "");
-        assert_eq!(note, None);
-        assert_eq!(resend, Some(PRIVACY_MODE_COVER));
-        assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("不支持熄屏"));
-        assert!(p.cover() && !p.dark());
-        assert_eq!(p.reapply(), Some(PRIVACY_MODE_COVER));
-        // A host that can't turn its displays off covers them instead.
-        p = Privacy::default();
-        p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
-        assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("没法熄屏（Windows 要装"));
-        // It says why, unless it is an older one.
-        p = Privacy::default();
-        p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
-        let note = p.on_state(PRIVACY_ON, "虚拟显示器驱动没有装上").0.unwrap();
-        assert_eq!(note, "对方电脑没法熄屏（虚拟显示器驱动没有装上），已改用隐私屏：对方的显示器盖住了");
-        // From cover to dark, and the person at the host turning it off.
-        assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_DISPLAYS_OFF);
-        assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().starts_with("已熄屏"));
-        assert_eq!(p.reapply(), Some(PRIVACY_MODE_DISPLAYS_OFF));
-        assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_OFF);
-        p.toggle(PRIVACY_MODE_COVER);
-        assert!(p.on_state(PRIVACY_OFF_AT_HOST, "").0.unwrap().contains("快捷键"));
-        assert_eq!(p.reapply(), None);
-        assert_eq!(p.toggle(PRIVACY_MODE_COVER).0, PRIVACY_MODE_COVER);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let mut p = Privacy::default();
+            assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_DISPLAYS_OFF);
+            let (note, resend) = p.on_state(PRIVACY_OFF, "");
+            assert_eq!(note, None);
+            assert_eq!(resend, Some(PRIVACY_MODE_COVER));
+            assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("不支持熄屏"));
+            assert!(p.cover() && !p.dark());
+            assert_eq!(p.reapply(), Some(PRIVACY_MODE_COVER));
+            p = Privacy::default();
+            p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
+            assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("没法熄屏（Windows 要装"));
+            p = Privacy::default();
+            p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
+            let note = p.on_state(PRIVACY_ON, "虚拟显示器驱动没有装上").0.unwrap();
+            assert_eq!(note, "对方电脑没法熄屏（虚拟显示器驱动没有装上），已改用隐私屏：对方的显示器盖住了");
+            assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_DISPLAYS_OFF);
+            assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().starts_with("已熄屏"));
+            assert_eq!(p.reapply(), Some(PRIVACY_MODE_DISPLAYS_OFF));
+            assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_OFF);
+            p.toggle(PRIVACY_MODE_COVER);
+            assert!(p.on_state(PRIVACY_OFF_AT_HOST, "").0.unwrap().contains("快捷键"));
+            assert_eq!(p.reapply(), None);
+            assert_eq!(p.toggle(PRIVACY_MODE_COVER).0, PRIVACY_MODE_COVER);
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let mut p = Privacy::default();
+            p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
+            let (_, resend) = p.on_state(PRIVACY_OFF, "");
+            assert_eq!(resend, Some(PRIVACY_MODE_COVER));
+            assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("Display Off"));
+            p = Privacy::default();
+            p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
+            assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("cannot turn off displays"));
+            assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_DISPLAYS_OFF);
+            assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().starts_with("Displays turned off"));
+        });
     }
 
     #[test]
@@ -432,57 +588,67 @@ mod tests {
         assert_eq!(super_screens(OS_MAC).count(), SUPER_SCREENS.len());
         let windows: Vec<_> = super_screens(OS_WINDOWS).collect();
         assert_eq!(windows.iter().map(|s| s.0).collect::<Vec<_>>(), [0, 1, 2, 3, 5]);
-        assert!(windows.iter().all(|s| !s.1.contains("HiDPI") && SUPER_SCREENS[s.0] == (s.1, s.2)));
+        assert!(windows.iter().all(|s| !s.1.contains("HiDPI") && SUPER_SCREENS[s.0].1 == s.2));
     }
 
     #[test]
     fn super_screen_is_dark_with_a_size() {
         use crate::proto::*;
-        let (own, wide, uhd, uhd_2x) = (SUPER_SCREENS[0].1, SUPER_SCREENS[2].1, SUPER_SCREENS[3].1, SUPER_SCREENS[4].1);
-        let mut p = Privacy::default();
-        assert_eq!(p.super_screen(wide).0, PRIVACY_MODE_DISPLAYS_OFF);
-        assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().contains("超级屏已开启"));
-        assert_eq!((p.reapply(), p.screen), (Some(PRIVACY_MODE_DISPLAYS_OFF), Some(wide)));
-        // Another size while it is on; the same one again turns it off.
-        assert_eq!(p.super_screen(own).0, PRIVACY_MODE_DISPLAYS_OFF);
-        assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().contains("超级屏已开启"));
-        // (The same pixels as HiDPI are another size, too.)
-        for size in [uhd, uhd_2x] {
-            assert_eq!(p.super_screen(size).0, PRIVACY_MODE_DISPLAYS_OFF);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let (own, wide, uhd, uhd_2x) = (SUPER_SCREENS[0].1, SUPER_SCREENS[2].1, SUPER_SCREENS[3].1, SUPER_SCREENS[4].1);
+            let mut p = Privacy::default();
+            assert_eq!(p.super_screen(wide).0, PRIVACY_MODE_DISPLAYS_OFF);
             assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().contains("超级屏已开启"));
-            assert_eq!(p.screen, Some(size));
-        }
-        assert_eq!(p.super_screen(uhd_2x).0, PRIVACY_MODE_OFF);
-        assert!(p.on_state(PRIVACY_OFF, "").0.unwrap().contains("已恢复"));
-        assert_eq!(p.screen, None);
-        // From 熄屏 to 超级屏 this viewer's size: not the same (a Mac's 熄屏 leaves the windows).
-        p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
-        p.on_state(PRIVACY_DISPLAYS_OFF, "");
-        assert_eq!(p.super_screen(own).0, PRIVACY_MODE_DISPLAYS_OFF);
-        p.on_state(PRIVACY_DISPLAYS_OFF, "");
-        // 熄屏 picked while it is on ends it too; 熄屏 itself has no size.
-        p.super_screen(wide);
-        p.on_state(PRIVACY_DISPLAYS_OFF, "");
-        assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_OFF);
-        p.on_state(PRIVACY_OFF, "");
-        // A host without a virtual monitor covers its displays instead.
-        p.super_screen(wide);
-        assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("开不了超级屏"));
-        assert_eq!((p.reapply(), p.screen), (Some(PRIVACY_MODE_COVER), None));
+            assert_eq!((p.reapply(), p.screen), (Some(PRIVACY_MODE_DISPLAYS_OFF), Some(wide)));
+            assert_eq!(p.super_screen(own).0, PRIVACY_MODE_DISPLAYS_OFF);
+            assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().contains("超级屏已开启"));
+            for size in [uhd, uhd_2x] {
+                assert_eq!(p.super_screen(size).0, PRIVACY_MODE_DISPLAYS_OFF);
+                assert!(p.on_state(PRIVACY_DISPLAYS_OFF, "").0.unwrap().contains("超级屏已开启"));
+                assert_eq!(p.screen, Some(size));
+            }
+            assert_eq!(p.super_screen(uhd_2x).0, PRIVACY_MODE_OFF);
+            assert!(p.on_state(PRIVACY_OFF, "").0.unwrap().contains("已恢复"));
+            assert_eq!(p.screen, None);
+            p.toggle(PRIVACY_MODE_DISPLAYS_OFF);
+            p.on_state(PRIVACY_DISPLAYS_OFF, "");
+            assert_eq!(p.super_screen(own).0, PRIVACY_MODE_DISPLAYS_OFF);
+            p.on_state(PRIVACY_DISPLAYS_OFF, "");
+            p.super_screen(wide);
+            p.on_state(PRIVACY_DISPLAYS_OFF, "");
+            assert_eq!(p.toggle(PRIVACY_MODE_DISPLAYS_OFF).0, PRIVACY_MODE_OFF);
+            p.on_state(PRIVACY_OFF, "");
+            p.super_screen(wide);
+            assert!(p.on_state(PRIVACY_ON, "").0.unwrap().contains("开不了超级屏"));
+            assert_eq!((p.reapply(), p.screen), (Some(PRIVACY_MODE_COVER), None));
+        });
     }
 
     #[test]
     fn network_errors_in_words() {
         let addr: std::net::SocketAddr = "192.168.0.202:47800".parse().unwrap();
-        let t = connect_failed(addr, &Error::from(ErrorKind::ConnectionRefused));
-        assert!(t.contains("192.168.0.202:47800") && t.contains("允许被控"), "{t}");
-        let t = connect_failed(addr, &Error::from(ErrorKind::TimedOut));
-        assert!(t.contains("超时") && t.contains("防火墙"), "{t}");
-        let t = connect_failed(addr, &Error::from(ErrorKind::HostUnreachable));
-        assert!(t.contains("网络不通"), "{t}");
-        assert!(connection_broke(&Error::from(ErrorKind::UnexpectedEof)).contains("关闭了连接"));
-        assert!(connection_broke(&Error::from(ErrorKind::ConnectionReset)).contains("重置"));
-        assert!(host_not_found("studio-mac.local").contains("「studio-mac.local」"));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let t = connect_failed(addr, &Error::from(ErrorKind::ConnectionRefused));
+            assert!(t.contains("192.168.0.202:47800") && t.contains("允许被控"), "{t}");
+            let t = connect_failed(addr, &Error::from(ErrorKind::TimedOut));
+            assert!(t.contains("超时") && t.contains("防火墙"), "{t}");
+            let t = connect_failed(addr, &Error::from(ErrorKind::HostUnreachable));
+            assert!(t.contains("网络不通"), "{t}");
+            assert!(connection_broke(&Error::from(ErrorKind::UnexpectedEof)).contains("关闭了连接"));
+            assert!(connection_broke(&Error::from(ErrorKind::ConnectionReset)).contains("重置"));
+            assert!(host_not_found("studio-mac.local").contains("「studio-mac.local」"));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let t = connect_failed(addr, &Error::from(ErrorKind::ConnectionRefused));
+            assert!(t.contains("192.168.0.202:47800") && t.contains("Allow remote control"), "{t}");
+            let t = connect_failed(addr, &Error::from(ErrorKind::TimedOut));
+            assert!(t.contains("timed out") && t.contains("firewall"), "{t}");
+            let t = connect_failed(addr, &Error::from(ErrorKind::HostUnreachable));
+            assert!(t.contains("unreachable"), "{t}");
+            assert!(connection_broke(&Error::from(ErrorKind::UnexpectedEof)).contains("closed the connection"));
+            assert!(connection_broke(&Error::from(ErrorKind::ConnectionReset)).contains("reset"));
+            assert!(host_not_found("studio-mac.local").contains("\"studio-mac.local\""));
+        });
     }
 
     /// A host on 127.0.0.1 that answers Hello with `ack`; what does connect() say?
@@ -527,7 +693,13 @@ mod tests {
         ack.extend_from_slice("对方电脑没有可用的硬件视频编码器".as_bytes());
         assert_eq!(refused_by(ack), "对方电脑没有可用的硬件视频编码器");
         // An older host: the status alone.
-        assert_eq!(refused_by(vec![3]), OLD_HOST_START_FAILED);
-        assert!(refused_by(vec![1]).starts_with("密码不对"));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(refused_by(vec![3]), old_host_start_failed());
+            assert!(refused_by(vec![1]).starts_with("密码不对"));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(refused_by(vec![3]), old_host_start_failed());
+            assert!(refused_by(vec![1]).starts_with("Incorrect password"));
+        });
     }
 }

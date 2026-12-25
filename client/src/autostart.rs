@@ -23,13 +23,23 @@ fn set_run(root: HKEY, exe: &std::path::Path) -> Result<(), String> {
     let cmd: Vec<u16> = format!("\"{}\" --background", exe.display()).encode_utf16().chain(Some(0)).collect();
     unsafe { RegSetKeyValueW(root, RUN_KEY, w!("uulan"), REG_SZ.0, Some(cmd.as_ptr().cast()), (cmd.len() * 2) as u32) }
         .ok()
-        .map_err(|e| format!("写不进开机启动项：{}", e.message()))
+        .map_err(|e| {
+            if uulan_core::i18n::is_en() {
+                format!("Could not write startup entry: {}", e.message())
+            } else {
+                format!("写不进开机启动项：{}", e.message())
+            }
+        })
 }
 
 fn delete_run(root: HKEY) -> Result<(), String> {
     match unsafe { RegDeleteKeyValueW(root, RUN_KEY, w!("uulan")) } {
         e if e.is_ok() || e.0 == 2 => Ok(()), // ERROR_FILE_NOT_FOUND: not there
-        e => Err(format!("删不掉开机启动项：{}", e.to_hresult().message())),
+        e => Err(if uulan_core::i18n::is_en() {
+            format!("Could not remove startup entry: {}", e.to_hresult().message())
+        } else {
+            format!("删不掉开机启动项：{}", e.to_hresult().message())
+        }),
     }
 }
 
@@ -75,15 +85,23 @@ pub fn set(on: bool) -> Result<(), String> {
 fn elevated(on: bool) -> Result<(), String> {
     match service::run_elevated(if on { "--set-autostart on" } else { "--set-autostart off" }) {
         Some(0) => Ok(()),
-        Some(code) => Err(format!("没有改成（{code}），详见日志")),
-        None => Err("没有得到管理员授权，开机启动没有改".into()),
+        Some(code) => Err(if uulan_core::i18n::is_en() {
+            format!("Change failed ({code}); see logs for details")
+        } else {
+            format!("没有改成（{code}），详见日志")
+        }),
+        None => Err(uulan_core::i18n::tr(
+            "没有得到管理员授权，开机启动没有改",
+            "Administrator permission denied; startup setting unchanged",
+        )
+        .into()),
     }
 }
 
 /// `--set-autostart on|off`, elevated: the all-users entry, and the setup program's choice.
 pub fn set_machine(on: bool) -> anyhow::Result<()> {
     if on {
-        let dir = service::setup_dir().ok_or_else(|| anyhow::anyhow!("uulan 没有安装"))?;
+        let dir = service::setup_dir().ok_or_else(|| anyhow::anyhow!(uulan_core::i18n::tr("uulan 没有安装", "uulan is not installed")))?;
         set_run(HKEY_LOCAL_MACHINE, &dir.join("uulan.exe")).map_err(anyhow::Error::msg)?;
     } else {
         delete_run(HKEY_LOCAL_MACHINE).map_err(anyhow::Error::msg)?;

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.uulan.app.model.L10n
 import com.uulan.app.model.SessionInfo
 import top.yukonga.miuix.kmp.basic.Text
 import kotlin.math.abs
@@ -144,7 +145,7 @@ private fun RailButtonView(button: RailButton, iconDp: Int, modifier: Modifier) 
 fun QuickRailHandle(horizontal: Boolean, onExpand: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .clickable(onClickLabel = "展开工具栏", role = Role.Button, onClick = onExpand)
+            .clickable(onClickLabel = com.uulan.app.model.L10n.tr("展开工具栏", "Expand toolbar"), role = Role.Button, onClick = onExpand)
             .padding(top = if (horizontal) 18.dp else 0.dp, start = if (horizontal) 0.dp else 18.dp),
     ) {
         Box(
@@ -158,7 +159,7 @@ fun QuickRailHandle(horizontal: Boolean, onExpand: () -> Unit, modifier: Modifie
                 if (horizontal) SessionIcons.Up else SessionIcons.Back,
                 Color(0xE6FFFFFF),
                 18.dp,
-                label = "展开工具栏",
+                label = com.uulan.app.model.L10n.tr("展开工具栏", "Expand toolbar"),
             )
         }
     }

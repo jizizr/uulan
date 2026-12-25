@@ -29,7 +29,7 @@ pub struct Found {
 pub fn local_links() -> Vec<(Ipv4Addr, u8)> {
     local_nets()
         .into_iter()
-        .map(|n| (Ipv4Addr::from(n.ip), if n.kind == "有线" { 1 } else if n.kind == "Wi-Fi" { 2 } else { 0 }))
+        .map(|n| (Ipv4Addr::from(n.ip), if matches!(n.kind, "wired" | "有线" | "Wired") { 1 } else if n.kind == "Wi-Fi" { 2 } else { 0 }))
         .collect()
 }
 
@@ -60,9 +60,17 @@ fn link_kind(host: Ipv4Addr, nets: &[LocalNet]) -> &'static str {
     }
 }
 
+pub fn via_label(v: &str) -> &'static str {
+    match v {
+        "wired" | "有线" | "Wired" => crate::i18n::tr("有线", "Wired"),
+        "Wi-Fi" => "Wi-Fi",
+        _ => "",
+    }
+}
+
 fn kind_name(k: u8) -> &'static str {
     match k {
-        1 => "有线",
+        1 => "wired",
         2 => "Wi-Fi",
         _ => "",
     }
@@ -225,7 +233,7 @@ fn local_nets() -> Vec<LocalNet> {
                             // IF_TYPE_IEEE80211 = 71, IF_TYPE_ETHERNET_CSMACD = 6
                             let kind = match (*a).IfType {
                                 71 => "Wi-Fi",
-                                6 => "有线",
+                                6 => "wired",
                                 _ => "",
                             };
                             // IF_TYPE_TUNNEL = 131, IF_TYPE_PPP = 23
@@ -525,7 +533,7 @@ pub fn finish(found: &mut Vec<Found>) {
     }
     // Wired on both ends first: it is the low-latency path when a Mac is reachable several ways.
     let rank = |v: &str| match v {
-        "有线" => 0,
+        "wired" | "有线" | "Wired" => 0,
         "" => 1,
         _ => 2,
     };

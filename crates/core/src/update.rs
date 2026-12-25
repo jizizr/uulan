@@ -74,7 +74,11 @@ impl Update {
     /// 给人看的版本："0.5.0"，nightly 是「测试版 abc1234」。
     pub fn label(&self) -> String {
         if self.nightly {
-            format!("测试版 {}", self.version)
+            if crate::i18n::is_en() {
+                format!("Nightly {}", self.version)
+            } else {
+                format!("测试版 {}", self.version)
+            }
         } else {
             self.version.clone()
         }
@@ -317,9 +321,19 @@ pub fn sha256_hex(mut reader: impl std::io::Read) -> std::io::Result<String> {
 pub fn check(releases_json: &str, channel: Channel, current: &str) -> Result<Option<Update>, String> {
     let releases: Vec<Release> = serde_json::from_str(releases_json).map_err(|_| {
         let head: String = releases_json.trim().chars().take(120).collect();
-        format!("GitHub 的回复不是发布列表：{head}")
+        if crate::i18n::is_en() {
+            format!("GitHub response is not a release list: {head}")
+        } else {
+            format!("GitHub 的回复不是发布列表：{head}")
+        }
     })?;
-    let (mine, sha) = parse_current(current).ok_or_else(|| format!("看不懂这一份的版本号「{current}」"))?;
+    let (mine, sha) = parse_current(current).ok_or_else(|| {
+        if crate::i18n::is_en() {
+            format!("Unrecognized version format \"{current}\"")
+        } else {
+            format!("看不懂这一份的版本号「{current}」")
+        }
+    })?;
     if let Some(sha) = sha {
         // nightly 版：这一端的 nightly 换了提交，就是有新的测试版。
         let Some(r) = releases.iter().find(|r| r.tag_name == "nightly" && !r.draft) else { return Ok(None) };
@@ -413,7 +427,12 @@ mod tests {
     fn nightly_builds_follow_their_platforms_nightly_commit() {
         assert_eq!(check(&list(), Channel::Desktop, "0.4.0-nightly (7902c18)").unwrap(), None);
         let u = check(&list(), Channel::Desktop, "0.4.0-nightly (c103bfa)").unwrap().unwrap();
-        assert_eq!((u.version.as_str(), u.nightly, u.label()), ("7902c18", true, "测试版 7902c18".to_string()));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!((u.version.as_str(), u.nightly, u.label()), ("7902c18", true, "测试版 7902c18".to_string()));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!((u.version.as_str(), u.nightly, u.label()), ("7902c18", true, "Nightly 7902c18".to_string()));
+        });
         assert_eq!(u.url, "https://github.com/jizizr/uulan/releases/tag/nightly");
         // The date is the row's build time, not the release's published_at (the day nightly was first published).
         assert_eq!(u.date, "2026-12-08");

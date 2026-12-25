@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import com.uulan.app.MainActivity
 import com.uulan.app.R
+import com.uulan.app.model.L10n
 
 class FileTransferService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null

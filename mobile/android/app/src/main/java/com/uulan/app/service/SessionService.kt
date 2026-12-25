@@ -13,6 +13,7 @@ import android.os.IBinder
 import com.uulan.app.MainActivity
 import com.uulan.app.R
 import com.uulan.app.core.SessionEngine
+import com.uulan.app.model.L10n
 
 /**
  * Connected-device foreground service that keeps the active remote desktop session alive

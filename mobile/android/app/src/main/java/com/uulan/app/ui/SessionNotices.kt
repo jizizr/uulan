@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uulan.app.core.ActiveSessionState
 import com.uulan.app.input.DisplaySwitcher
+import com.uulan.app.model.L10n
 import com.uulan.app.model.TransferItem
 import top.yukonga.miuix.kmp.basic.Text
 

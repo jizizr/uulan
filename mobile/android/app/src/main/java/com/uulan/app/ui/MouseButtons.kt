@@ -15,6 +15,7 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import com.uulan.app.core.UulanNative
 import com.uulan.app.input.WheelPull
+import com.uulan.app.model.L10n
 import kotlin.math.hypot
 import kotlin.math.min
 

@@ -7,6 +7,7 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.view.Surface
+import com.uulan.app.model.L10n
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 

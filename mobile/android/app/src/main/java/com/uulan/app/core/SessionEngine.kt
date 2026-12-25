@@ -28,6 +28,7 @@ import com.uulan.app.media.VideoDecoder
 import com.uulan.app.model.AddressParser
 import com.uulan.app.model.AppConfig
 import com.uulan.app.model.DiscoveredHost
+import com.uulan.app.model.L10n
 import com.uulan.app.model.MobileControlPrefs
 import com.uulan.app.model.MobilePrefsStore
 import com.uulan.app.model.RemoteCombo

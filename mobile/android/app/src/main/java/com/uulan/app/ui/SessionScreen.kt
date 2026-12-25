@@ -62,6 +62,7 @@ import com.uulan.app.core.MainUiState
 import com.uulan.app.core.SessionEngine
 import com.uulan.app.core.UulanNative
 import com.uulan.app.input.DisplaySwitcher
+import com.uulan.app.model.L10n
 import com.uulan.app.model.ToolbarHiding
 import com.uulan.app.model.TouchMode
 import kotlinx.coroutines.delay

@@ -1,6 +1,7 @@
 import CoreGraphics
 import CVirtualDisplay
 import Foundation
+import AppKit
 import UulanAppleCore
 
 /// A display of the host's own making for a Mac that has none: its monitor went into deep
@@ -61,6 +62,7 @@ final class VirtualScreen {
     /// The displays this process made, by id (a lock of its own: `lock` may be held then).
     private static let specsLock = NSLock()
     private static var specs: [CGDirectDisplayID: Spec] = [:]
+    private static var screenObserver: NSObjectProtocol?
 
     private let handle: UnsafeMutableRawPointer
     let id: CGDirectDisplayID
@@ -278,29 +280,64 @@ final class VirtualScreen {
             return Int(size.width) == new.logicalWidth && Int(size.height) == new.logicalHeight
         }
         while !there() && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+        Self.makeMain(id)
         log(String(format: "virtual display %u: %@ now, was %@ (%.0f ms%@)", id, "\(spec)", "\(was)",
                    Date().timeIntervalSince(from) * 1000, there() ? "" : ", not seen here yet"))
         return true
     }
 
-    /// Makes the display the main one if macOS's placeholder is still around (not when there are
-    /// real displays: forced). Its mode needs nothing: it has only the one asked for. Returns what
-    /// it shows, for the log.
+    /// Makes the display the main one, even when real displays are present. Its mode needs
+    /// nothing: it has only the one asked for. Returns what it shows, for the log.
     private static func configure(_ id: CGDirectDisplayID, _ spec: Spec) -> String {
-        if CGDisplayIsMain(id) == 0 && activeDisplays().allSatisfy({ $0 == id || isPlaceholder($0) }) {
-            var cfg: CGDisplayConfigRef?
-            if CGBeginDisplayConfiguration(&cfg) == .success {
-                // The main display is the one at the origin.
-                CGConfigureDisplayOrigin(cfg, id, 0, 0)
-                for other in activeDisplays() where other != id {
-                    CGConfigureDisplayOrigin(cfg, other, Int32(spec.logicalWidth), 0)
-                }
-                CGCompleteDisplayConfiguration(cfg, .forSession)
-            }
-        }
+        makeMain(id)
+        watchMain()
         let main = CGDisplayIsMain(id) != 0 ? ", main" : ""
         guard let now = CGDisplayCopyDisplayMode(id) else { return "not listed in this process\(main)" }
         return "\(now.pixelWidth)x\(now.pixelHeight) as \(now.width)x\(now.height) \(Int(now.refreshRate))Hz\(main)"
+    }
+
+    /// Keep this virtual display as the desktop origin, even after a real display or iPad is
+    /// connected and macOS rearranges the displays. The display at the origin is CGMainDisplayID.
+    static func makeMain(_ id: CGDirectDisplayID) {
+        guard activeDisplays().contains(id), CGDisplayIsMain(id) == 0 else { return }
+        var cfg: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&cfg) == .success else { return }
+        CGConfigureDisplayOrigin(cfg, id, 0, 0)
+
+        var x = spec(of: id)?.logicalWidth ?? Int(CGDisplayBounds(id).width)
+        for other in activeDisplays() where other != id {
+            let bounds = CGDisplayBounds(other)
+            CGConfigureDisplayOrigin(cfg, other, Int32(x), Int32(bounds.minY))
+            x += Int(bounds.width)
+        }
+        let result = CGCompleteDisplayConfiguration(cfg, .forSession)
+        if result == .success {
+            log("virtual display \(id) made main; real displays placed beside it")
+        } else {
+            log("virtual display \(id) could not be made main (\(result.rawValue))")
+        }
+    }
+
+    /// macOS can change the main display again when screens connect/disconnect or wake.
+    /// Reapply after the screen parameters notification, and once more after layout settles.
+    private static func watchMain() {
+        guard screenObserver == nil else { return }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if let id = shared, activeDisplays().contains(id) {
+                    makeMain(id)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                if let id = shared, activeDisplays().contains(id) {
+                    makeMain(id)
+                }
+            }
+        }
     }
 
     /// The spec of a display this process made, if `id` is one (for when CoreGraphics doesn't

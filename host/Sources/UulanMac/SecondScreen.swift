@@ -59,9 +59,13 @@ enum SecondScreen {
         CGConfigureDisplayOrigin(cfg, ours, Int32(to.x), Int32(to.y))
         st = CGCompleteDisplayConfiguration(cfg, .forSession)
         guard st == .success else { throw HostError.capture("the arrangement was not taken (\(st.rawValue))") }
-        // It takes effect asynchronously; macOS may put it a little elsewhere, so edges meet.
+        // A second screen is still the uulan virtual display: keep it as the desktop's main
+        // display when macOS finishes applying the arrangement.
+        VirtualScreen.makeMain(ours)
+        // It takes effect asynchronously. The virtual display is kept at the origin, so wait for
+        // that main-display state rather than for the old side-placement origin.
         let deadline = Date().addingTimeInterval(2)
-        while CGDisplayBounds(ours).origin != to && Date() < deadline {
+        while CGDisplayIsMain(ours) == 0 && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.02)
         }
     }

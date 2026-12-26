@@ -42,7 +42,7 @@ env:
 jobs:
   ios:
     name: iOS app (unsigned IPA)
-    runs-on: xcode-27
+    runs-on: macos-latest
     permissions:
       contents: write
     steps:
@@ -63,7 +63,11 @@ jobs:
       # The same Xcode as the desktop build (build.yml).
       - name: Xcode 27.2
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          else
+            echo "::notice::Xcode 27.2 is not preinstalled; using the runner's default Xcode"
+          fi
           xcodebuild -version
 
       - uses: dtolnay/rust-toolchain@stable

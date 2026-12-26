@@ -565,6 +565,12 @@ final class HostSessionAdapter {
         let cap = capture
         lock.unlock()
         guard let cap else { throw HostError.capture("no video to move") }
+
+        // UULAN_VIRTUAL_DISPLAY=always：始终保留虚拟屏幕
+        if VirtualScreen.forced, place != .virtual {
+            return
+        }
+
         if place == .virtual {
             // (Held already: macOS has dropped it.)
             dropVirtualScreen()

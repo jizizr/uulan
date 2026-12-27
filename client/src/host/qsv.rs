@@ -1237,10 +1237,18 @@ pub fn describe() -> Vec<String> {
         return Vec::new();
     }
     match api(0) {
-        Err(e) => vec![format!("Intel QSV 不可用: {e:#}")],
+        Err(e) => vec![if uulan_core::i18n::is_en() {
+            format!("Intel QSV unavailable: {e:#}")
+        } else {
+            format!("Intel QSV 不可用: {e:#}")
+        }],
         Ok(a) => match unsafe { Session::open(a, None) } {
             Ok((_s, v)) => vec![format!("Intel QSV: API {}.{} ({})", v.0, v.1, a.path)],
-            Err(e) => vec![format!("Intel QSV 不可用: {e:#} ({})", a.path)],
+            Err(e) => vec![if uulan_core::i18n::is_en() {
+                format!("Intel QSV unavailable: {e:#} ({})", a.path)
+            } else {
+                format!("Intel QSV 不可用: {e:#} ({})", a.path)
+            }],
         },
     }
 }

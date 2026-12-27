@@ -8,8 +8,8 @@ import UulanAppleCore
 final class SecondScreenCard: NSView {
     private let arrow = NSImageView()
     private let text = NSTextField(labelWithString: "")
-    private let allow = NSButton(title: "允许在这里操作", target: nil, action: nil)
-    private let end = NSButton(title: "结束", target: nil, action: nil)
+    private let allow = NSButton(title: "", target: nil, action: nil)
+    private let end = NSButton(title: "", target: nil, action: nil)
     private var edge: SecondScreenPlace.Edge?
     private var hideTimer: Timer?
 
@@ -69,6 +69,8 @@ final class SecondScreenCard: NSView {
     }
 
     private func show(_ s: String, buttons: Bool, seconds: TimeInterval) {
+        allow.title = UulanL10n.tr("允许在这里操作", "Allow input here")
+        end.title = UulanL10n.tr("结束", "End")
         text.stringValue = s
         allow.isHidden = !buttons
         end.isHidden = !buttons

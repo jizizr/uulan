@@ -1,4 +1,5 @@
 import SwiftUI
+import UulanAppleCore
 
 private enum MainTab: String, CaseIterable, Identifiable {
     case devices
@@ -9,9 +10,9 @@ private enum MainTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .devices: return "设备"
-        case .settings: return "设置"
-        case .about: return "关于"
+        case .devices: return UulanL10n.tr("设备", "Devices")
+        case .settings: return UulanL10n.tr("设置", "Settings")
+        case .about: return UulanL10n.tr("关于", "About")
         }
     }
 
@@ -74,16 +75,17 @@ struct MainView: View {
                 }
             }
         }
+        .id(appState.languageRevision)
         .overlay {
             if appState.isConnecting {
                 connectingOverlay
             }
         }
-        .alert("连接提示", isPresented: Binding(
+        .alert(UulanL10n.tr("连接提示", "Connection"), isPresented: Binding(
             get: { appState.connectError != nil },
             set: { if !$0 { appState.connectError = nil } }
         )) {
-            Button("确定", role: .cancel) {
+            Button(UulanL10n.tr("确定", "OK"), role: .cancel) {
                 appState.connectError = nil
             }
         } message: {
@@ -109,9 +111,9 @@ struct MainView: View {
             VStack(spacing: 14) {
                 ProgressView()
                     .controlSize(.large)
-                Text("正在连接…")
+                Text(UulanL10n.tr("正在连接…", "Connecting…"))
                     .font(.headline)
-                Button("取消") {
+                Button(UulanL10n.tr("取消", "Cancel")) {
                     appState.cancelConnecting()
                 }
                 .buttonStyle(.bordered)

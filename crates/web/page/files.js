@@ -2,6 +2,7 @@
 // to choose from, and what came in handed to the browser.
 
 import { $, el, icon, toast } from './dom.js';
+import { tr } from './i18n.js';
 
 /** {items: [{rel, size, dir}], files: [File]} from an <input>. */
 export function picked(list) {
@@ -56,7 +57,7 @@ export function save(file, name) {
   // On a phone it may be wanted in the photos or another app instead.
   const share = navigator.canShare && /iPhone|iPad|Android/.test(navigator.userAgent);
   const f = share && new File([file], name, { type: file.type || 'application/octet-stream' });
-  if (f && navigator.canShare({ files: [f] })) toast(name, { label: '存到别处…', run: () => navigator.share({ files: [f] }).catch(() => {}) });
+  if (f && navigator.canShare({ files: [f] })) toast(name, { label: tr('存到别处…', 'Save elsewhere…'), run: () => navigator.share({ files: [f] }).catch(() => {}) });
   setTimeout(() => URL.revokeObjectURL(url), 3600_000);
 }
 
@@ -87,13 +88,13 @@ export class Browser {
   go(path) {
     this.chosen.clear();
     this.count();
-    $('files-list').replaceChildren(el('div', { class: 'empty' }, '正在读取…'));
+    $('files-list').replaceChildren(el('div', { class: 'empty' }, tr('正在读取…', 'Loading…')));
     this.ask({ do: 'dir', path, hidden: $('files-hidden').checked });
   }
 
   count() {
     const n = this.chosen.size;
-    $('files-picked').textContent = n ? `已选 ${n} 项` : '勾选要下载的文件或文件夹';
+    $('files-picked').textContent = n ? tr(`已选 ${n} 项`, `${n} selected`) : tr('勾选要下载的文件或文件夹', 'Select files or folders to download');
     $('files-get').disabled = !n;
   }
 
@@ -103,11 +104,11 @@ export class Browser {
     if (r.error) return $('files-list').replaceChildren(el('div', { class: 'empty' }, r.error));
     this.dir = r.dir;
     this.parent = r.parent;
-    $('files-where').textContent = r.dir ? `\u200e${r.dir}` : '对方电脑';
+    $('files-where').textContent = r.dir ? `\u200e${r.dir}` : tr('对方电脑', 'Remote PC');
     $('files-up').disabled = !r.dir;
-    if (!r.entries.length) return $('files-list').replaceChildren(el('div', { class: 'empty' }, '空文件夹'));
+    if (!r.entries.length) return $('files-list').replaceChildren(el('div', { class: 'empty' }, tr('空文件夹', 'Empty folder')));
     $('files-list').replaceChildren(...r.entries.map((e) => {
-      const check = el('input', { type: 'checkbox', 'aria-label': `选择 ${e.name}`, onclick: (c) => c.stopPropagation(), onchange: () => {
+      const check = el('input', { type: 'checkbox', 'aria-label': tr(`选择 ${e.name}`, `Select ${e.name}`), onclick: (c) => c.stopPropagation(), onchange: () => {
         if (check.checked) this.chosen.add(e.path);
         else this.chosen.delete(e.path);
         this.count();
@@ -125,7 +126,7 @@ export class Browser {
 /** The transfers under way. */
 export function drawTransfers(rows, ask) {
   $('transfers').replaceChildren(...rows.map((r) => el('div', {},
-    el('span', { class: 'name' }, r.title), el('button', { disabled: r.cancelling, onclick: () => ask({ do: 'cancel', dir: r.dir }) }, '取消'),
+    el('span', { class: 'name' }, r.title), el('button', { disabled: r.cancelling, onclick: () => ask({ do: 'cancel', dir: r.dir }) }, tr('取消', 'Cancel')),
     el('span', { class: 'dim' }, r.detail), r.fraction == null ? el('progress') : el('progress', { value: r.fraction }))));
 }
 

@@ -74,7 +74,7 @@ impl Carried {
             let len = u32::from_le_bytes(*head) as usize;
             if len == 0 || len > 1 << 20 {
                 let e = io::Error::new(io::ErrorKind::InvalidData, "bad message length");
-                break Err(if self.session.is_some() { anyhow!(connection_broke(&e)) } else { anyhow!(SHORT_HELLO_ACK) });
+                break Err(if self.session.is_some() { anyhow!(connection_broke(&e)) } else { anyhow!(short_hello_ack()) });
             }
             let Some(msg) = left.get(4..4 + len) else { break Ok(()) };
             let (ty, body) = (msg[0], &msg[1..]);
@@ -102,7 +102,7 @@ impl Carried {
         if self.session.is_some() {
             connection_broke(&io::ErrorKind::UnexpectedEof.into())
         } else {
-            HELLO_ACK_CLOSED.into()
+            hello_ack_closed().into()
         }
     }
 
@@ -252,6 +252,6 @@ mod tests {
         assert_eq!(why, crate::session::hello_refused(1, &[]));
         let mut c = Carried::new(params(), "127.0.0.1:47800".parse().unwrap(), Arc::new(|_| {}));
         assert!(c.control(b"HTTP/1.1 400").is_err());
-        assert_eq!(c.closed(), HELLO_ACK_CLOSED);
+        assert_eq!(c.closed(), hello_ack_closed());
     }
 }

@@ -45,6 +45,7 @@ rm -rf $tmp
 mkdir -p $tmp/Contents/MacOS $tmp/Contents/Resources
 cp $BIN $tmp/Contents/MacOS/uulan
 cp client/macos/AppIcon.icns $tmp/Contents/Resources/
+cp -R client/macos/*.lproj $tmp/Contents/Resources/
 sed -e "s/@VERSION@/$version/" -e "s/@BUILD@/$build/" client/macos/Info.plist > $tmp/Contents/Info.plist
 printf 'APPL????' > $tmp/Contents/PkgInfo
 if [[ -n ${UULAN_BUNDLE_ID:-} ]]; then

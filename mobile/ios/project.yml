@@ -17,6 +17,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
+      - path: Resources
     dependencies:
       - package: UulanHost
         product: UulanAppleCore

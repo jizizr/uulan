@@ -88,16 +88,17 @@ pub fn install(state: &Entity<AppState>, cx: &mut App) {
         cx.set_activation_policy(ActivationPolicy::Accessory);
     }
 
-    // Dock icon and 远程 menu follow the windows and the session.
-    let mut last: Option<(bool, bool, bool)> = None;
+    // Dock icon and Remote menu follow the windows, session, and language.
+    let mut last: Option<(bool, bool, bool, uulan_core::i18n::Lang)> = None;
     cx.observe(state, move |state, cx| {
         let s = state.read(cx);
         let in_session = !s.running.is_empty();
         // The ⌘ / ⌃ swap is for a session to a Windows host (which one is in front is the viewer's call).
         let swap_enabled = s.running.iter().any(|r| *r.ctl.host_os.lock().unwrap() != Some(uulan_core::proto::OS_MAC));
         let regular = in_session || main_window_open(cx);
-        if last != Some((regular, in_session, swap_enabled)) {
-            last = Some((regular, in_session, swap_enabled));
+        let lang = uulan_core::i18n::lang();
+        if last != Some((regular, in_session, swap_enabled, lang)) {
+            last = Some((regular, in_session, swap_enabled, lang));
             cx.set_activation_policy(if regular { ActivationPolicy::Regular } else { ActivationPolicy::Accessory });
             set_menus(in_session, swap_enabled, cx);
         }
@@ -124,33 +125,37 @@ fn session(cx: &mut App, cmd: &str) {
     }
 }
 
-fn set_menus(in_session: bool, swap_enabled: bool, cx: &mut App) {
+pub fn set_menus(in_session: bool, swap_enabled: bool, cx: &mut App) {
+    let tr = uulan_core::i18n::tr;
     let off = !in_session;
     cx.set_menus([
         Menu::new("uulan").items([
-            MenuItem::action("打开主窗口", OpenMain),
+            MenuItem::action(tr("打开主窗口", "Open Main Window"), OpenMain),
             MenuItem::separator(),
-            MenuItem::action("隐藏 uulan", HideApp),
-            MenuItem::action("隐藏其他", HideOthers),
-            MenuItem::action("全部显示", ShowAll),
+            MenuItem::action(tr("隐藏 uulan", "Hide uulan"), HideApp),
+            MenuItem::action(tr("隐藏其他", "Hide Others"), HideOthers),
+            MenuItem::action(tr("全部显示", "Show All"), ShowAll),
             MenuItem::separator(),
-            MenuItem::action("退出 uulan", Quit),
+            MenuItem::action(tr("退出 uulan", "Quit uulan"), Quit),
         ]),
-        Menu::new("远程").items([
-            MenuItem::action("全屏", SessionFullscreen).disabled(off),
-            MenuItem::action("游戏模式（锁定鼠标）", SessionGame).disabled(off),
-            MenuItem::action("交换 ⌘ 与 Control", SessionSwap).disabled(!swap_enabled),
-            MenuItem::action("显示统计", SessionStats).disabled(off),
-            MenuItem::action("全屏时显示悬浮按钮", SessionToolbar).disabled(off),
+        Menu::new(tr("远程", "Remote")).items([
+            MenuItem::action(tr("全屏", "Fullscreen"), SessionFullscreen).disabled(off),
+            MenuItem::action(tr("游戏模式（锁定鼠标）", "Game Mode (lock cursor)"), SessionGame).disabled(off),
+            MenuItem::action(tr("交换 ⌘ 与 Control", "Swap ⌘ and Control"), SessionSwap).disabled(!swap_enabled),
+            MenuItem::action(tr("显示统计", "Show stats"), SessionStats).disabled(off),
+            MenuItem::action(tr("全屏时显示悬浮按钮", "Show floating button in fullscreen"), SessionToolbar).disabled(off),
             MenuItem::separator(),
-            MenuItem::action("打开控制中心", SessionMenu).disabled(off),
-            MenuItem::action("切换下一个屏幕", SessionNextDisplay).disabled(off),
-            MenuItem::action("刷新画面", SessionRefresh).disabled(off),
+            MenuItem::action(tr("打开控制中心", "Open Control Center"), SessionMenu).disabled(off),
+            MenuItem::action(tr("切换下一个屏幕", "Next Display"), SessionNextDisplay).disabled(off),
+            MenuItem::action(tr("刷新画面", "Refresh Screen"), SessionRefresh).disabled(off),
             MenuItem::separator(),
-            MenuItem::action("最小化", SessionMinimize).disabled(off),
-            MenuItem::action("断开连接", SessionDisconnect).disabled(off),
+            MenuItem::action(tr("最小化", "Minimize"), SessionMinimize).disabled(off),
+            MenuItem::action(tr("断开连接", "Disconnect"), SessionDisconnect).disabled(off),
         ]),
-        Menu::new("窗口").items([MenuItem::action("最小化", Minimize), MenuItem::action("关闭窗口", CloseWindow)]),
+        Menu::new(tr("窗口", "Window")).items([
+            MenuItem::action(tr("最小化", "Minimize"), Minimize),
+            MenuItem::action(tr("关闭窗口", "Close Window"), CloseWindow),
+        ]),
     ]);
 }
 

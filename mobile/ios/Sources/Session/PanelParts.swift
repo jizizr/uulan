@@ -1,4 +1,5 @@
 import SwiftUI
+import UulanAppleCore
 
 // MARK: - The panel's look
 
@@ -36,7 +37,7 @@ struct PanelHeader: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("返回")
+                    .accessibilityLabel(UulanL10n.tr("返回", "Back"))
                     Spacer()
                 }
             }

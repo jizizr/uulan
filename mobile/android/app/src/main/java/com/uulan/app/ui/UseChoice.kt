@@ -24,14 +24,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.uulan.app.model.L10n
 import com.uulan.app.model.SecondScreenLabels
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Why a computer (DiscoveredHost.secondScreen) can't take a second screen now, or null. */
 fun noSecondScreen(state: String): String? = when (state) {
-    "old" -> "当副屏要先更新那台电脑上的 uulan"
-    "no" -> "当副屏要先在那台电脑的「副屏」页装好驱动"
+    "old" -> L10n.tr("当副屏要先更新那台电脑上的 uulan", "Update uulan on that computer first to use second screen")
+    "no" -> L10n.tr("当副屏要先在那台电脑的「副屏」页装好驱动", "Install the virtual display driver on that computer's Second Screen page first")
     else -> null
 }
 

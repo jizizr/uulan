@@ -54,10 +54,41 @@ pub enum Dir {
 impl Dir {
     fn verb(self) -> &'static str {
         match self {
-            Dir::Send => "发送",
-            Dir::Recv => "接收",
+            Dir::Send => crate::i18n::tr("发送", "Sending"),
+            Dir::Recv => crate::i18n::tr("接收", "Receiving"),
         }
     }
+
+    fn noun(self) -> &'static str {
+        match self {
+            Dir::Send => crate::i18n::tr("发送", "send"),
+            Dir::Recv => crate::i18n::tr("接收", "receive"),
+        }
+    }
+}
+
+pub(crate) fn quote_name(name: &str) -> String {
+    if crate::i18n::is_en() {
+        format!("\"{name}\"")
+    } else {
+        format!("「{name}」")
+    }
+}
+
+pub(crate) fn peer_error(why: Option<String>, fallback_zh: &'static str, fallback_en: &'static str) -> String {
+    if crate::i18n::is_en() {
+        why.map(|w| format!("Remote computer error: {w}")).unwrap_or_else(|| fallback_en.into())
+    } else {
+        why.map(|w| format!("对方电脑上{w}")).unwrap_or_else(|| fallback_zh.into())
+    }
+}
+
+pub(crate) fn disconnected_msg() -> &'static str {
+    crate::i18n::tr("连接已断开", "Connection lost")
+}
+
+pub(crate) fn no_answer_msg() -> &'static str {
+    crate::i18n::tr("对方电脑没有回应", "Remote computer did not respond")
 }
 
 /// What a batch is for.
@@ -116,23 +147,51 @@ impl FileEvent {
     /// What to show the person (a toast, a log line); None for events that need nothing shown.
     /// The viewers show Preparing / Progress in the transfer bar instead (`is_progress`).
     pub fn message(&self) -> Option<String> {
+        let en = crate::i18n::is_en();
         Some(match self {
-            FileEvent::Preparing { dir, label, purpose, .. } => format!("正在准备{}{label}…", verb(*dir, *purpose)),
-            FileEvent::Progress { dir, label, done, total, bytes_per_s, purpose, .. } => {
-                let verb = verb(*dir, *purpose);
-                if *done == 0 {
-                    format!("正在{verb}{label}（{}）…", size(*total))
+            FileEvent::Preparing { dir, label, purpose, .. } => {
+                if en {
+                    format!("Preparing to {} {label}…", verb_en(*dir, *purpose))
                 } else {
-                    format!("正在{verb}{label}：{:.0}%  {}/s", percent(*done, *total), size(*bytes_per_s as u64))
+                    format!("正在准备{}{label}…", verb(*dir, *purpose))
+                }
+            }
+            FileEvent::Progress { dir, label, done, total, bytes_per_s, purpose, .. } => {
+                if en {
+                    let v = verb(*dir, *purpose);
+                    if *done == 0 {
+                        format!("{v} {label} ({})…", size(*total))
+                    } else {
+                        format!("{v} {label}: {:.0}%  {}/s", percent(*done, *total), size(*bytes_per_s as u64))
+                    }
+                } else {
+                    let verb = verb(*dir, *purpose);
+                    if *done == 0 {
+                        format!("正在{verb}{label}（{}）…", size(*total))
+                    } else {
+                        format!("正在{verb}{label}：{:.0}%  {}/s", percent(*done, *total), size(*bytes_per_s as u64))
+                    }
                 }
             }
             FileEvent::Done { dir: Dir::Send, label, total, skipped, purpose, .. } => {
-                let mut m = match purpose {
-                    Purpose::Paste => format!("已粘贴{label}到对方电脑（{}）", size(*total)),
-                    _ => format!("已发送{label}（{}）", size(*total)),
+                let mut m = if en {
+                    match purpose {
+                        Purpose::Paste => format!("Pasted {label} to remote computer ({})", size(*total)),
+                        _ => format!("Sent {label} ({})", size(*total)),
+                    }
+                } else {
+                    match purpose {
+                        Purpose::Paste => format!("已粘贴{label}到对方电脑（{}）", size(*total)),
+                        _ => format!("已发送{label}（{}）", size(*total)),
+                    }
                 };
                 if *skipped > 0 {
-                    m += &format!("，{skipped} 个文件无法读取，已跳过");
+                    if en {
+                        let word = if *skipped == 1 { "file" } else { "files" };
+                        m += &format!(", {skipped} unreadable {word} skipped");
+                    } else {
+                        m += &format!("，{skipped} 个文件无法读取，已跳过");
+                    }
                 }
                 m
             }
@@ -144,15 +203,55 @@ impl FileEvent {
                         // A drive itself has no name: D:\
                         .map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned()))
                         .unwrap_or_default();
-                    format!("已接收{label}（{}），在「{folder}」文件夹", size(*total))
+                    if en {
+                        format!("Received {label} ({}) in \"{folder}\"", size(*total))
+                    } else {
+                        format!("已接收{label}（{}），在「{folder}」文件夹", size(*total))
+                    }
                 }
-                Purpose::Paste => format!("已收到要粘贴的{label}（{}）", size(*total)),
-                Purpose::Fetch(_) => format!("{label}已传到本机（{}），正在粘贴", size(*total)),
+                Purpose::Paste => {
+                    if en {
+                        format!("Received {label} to paste ({})", size(*total))
+                    } else {
+                        format!("已收到要粘贴的{label}（{}）", size(*total))
+                    }
+                }
+                Purpose::Fetch(_) => {
+                    if en {
+                        format!("Fetched {label} ({}), pasting…", size(*total))
+                    } else {
+                        format!("{label}已传到本机（{}），正在粘贴", size(*total))
+                    }
+                }
             },
-            FileEvent::Failed { dir, label, why, .. } => format!("{}{label}失败：{why}", dir.verb()),
-            FileEvent::Cancelled { dir, label, by_peer: false, .. } => format!("已取消{}{label}", dir.verb()),
-            FileEvent::Cancelled { dir: Dir::Send, label, by_peer: true, .. } => format!("对方取消了接收{label}"),
-            FileEvent::Cancelled { dir: Dir::Recv, label, by_peer: true, .. } => format!("对方取消了发送{label}"),
+            FileEvent::Failed { dir, label, why, .. } => {
+                if en {
+                    format!("Failed to {} {label}: {why}", dir.noun())
+                } else {
+                    format!("{}{label}失败：{why}", dir.verb())
+                }
+            }
+            FileEvent::Cancelled { dir, label, by_peer: false, .. } => {
+                if en {
+                    format!("Cancelled {} {label}", dir.verb().to_ascii_lowercase())
+                } else {
+                    format!("已取消{}{label}", dir.verb())
+                }
+            }
+            FileEvent::Cancelled { dir: Dir::Send, label, by_peer: true, .. } => {
+                if en {
+                    format!("Remote cancelled receiving {label}")
+                } else {
+                    format!("对方取消了接收{label}")
+                }
+            }
+            FileEvent::Cancelled { dir: Dir::Recv, label, by_peer: true, .. } => {
+                if en {
+                    format!("Remote cancelled sending {label}")
+                } else {
+                    format!("对方取消了发送{label}")
+                }
+            }
             FileEvent::Notice(t) => t.clone(),
             FileEvent::Paste(_) | FileEvent::Closed(_) => return None,
         })
@@ -169,6 +268,7 @@ impl FileEvent {
             _ => return false,
         };
         label.strip_prefix('「').and_then(|l| l.strip_suffix('」')) == Some(CLIP_IMAGE_NAME)
+            || label.strip_prefix('"').and_then(|l| l.strip_suffix('"')) == Some(CLIP_IMAGE_NAME)
     }
 
     /// A batch under way (shown in the transfer bar rather than as a toast).
@@ -179,26 +279,53 @@ impl FileEvent {
     /// One line for the log (client.log, host.log): starts, ends with time and rate, failures,
     /// cancels; None for progress in between.
     pub fn log_line(&self) -> Option<String> {
+        let en = crate::i18n::is_en();
         let m = match self {
             FileEvent::Preparing { .. } => return None,
             FileEvent::Progress { done, .. } if *done > 0 => return None,
             FileEvent::Done { total, secs, .. } => {
-                let rate = if *secs > 0.05 { format!("，平均 {}/s", size((*total as f64 / secs) as u64)) } else { String::new() };
-                format!("{}，用时 {secs:.1} 秒{rate}", self.message().unwrap_or_default())
+                if en {
+                    let rate = if *secs > 0.05 { format!(", avg {}/s", size((*total as f64 / secs) as u64)) } else { String::new() };
+                    format!("{}, took {secs:.1}s{rate}", self.message().unwrap_or_default())
+                } else {
+                    let rate = if *secs > 0.05 { format!("，平均 {}/s", size((*total as f64 / secs) as u64)) } else { String::new() };
+                    format!("{}，用时 {secs:.1} 秒{rate}", self.message().unwrap_or_default())
+                }
             }
-            FileEvent::Paste(items) => format!("粘贴 {} 项：{}", items.len(), items.first().map(|p| p.display().to_string()).unwrap_or_default()),
-            FileEvent::Closed(why) => format!("文件连接已关闭（{why}）"),
+            FileEvent::Paste(items) => {
+                let first = items.first().map(|p| p.display().to_string()).unwrap_or_default();
+                if en {
+                    format!("Paste {} items: {first}", items.len())
+                } else {
+                    format!("粘贴 {} 项：{first}", items.len())
+                }
+            }
+            FileEvent::Closed(why) => {
+                if en {
+                    format!("File connection closed ({why})")
+                } else {
+                    format!("文件连接已关闭（{why}）")
+                }
+            }
             _ => self.message()?,
         };
         Some(format!("files: {m}"))
     }
 }
 
-/// "发送", "接收", "粘贴"
+/// "发送"/"Sending", "接收"/"Receiving", "粘贴"/"Pasting"
 fn verb(dir: Dir, purpose: Purpose) -> &'static str {
     match (dir, purpose) {
-        (Dir::Send, Purpose::Paste) => "粘贴",
+        (Dir::Send, Purpose::Paste) => crate::i18n::tr("粘贴", "Pasting"),
         _ => dir.verb(),
+    }
+}
+
+fn verb_en(dir: Dir, purpose: Purpose) -> &'static str {
+    match (dir, purpose) {
+        (Dir::Send, Purpose::Paste) => "paste",
+        (Dir::Send, _) => "send",
+        (Dir::Recv, _) => "receive",
     }
 }
 
@@ -227,33 +354,48 @@ fn percent(done: u64, total: u64) -> f64 {
 /// "剩余 8 秒", "剩余 2 分 5 秒", "剩余约 25 分", "剩余约 1 小时 20 分"
 pub fn remaining(secs: f64) -> String {
     let s = secs.max(0.0).ceil() as u64;
-    match s {
-        0..=59 => format!("剩余 {} 秒", s.max(1)),
-        60..=599 if s % 60 == 0 => format!("剩余 {} 分", s / 60),
-        60..=599 => format!("剩余 {} 分 {} 秒", s / 60, s % 60),
-        600..=3599 => format!("剩余约 {} 分", (s + 30) / 60),
-        _ => format!("剩余约 {} 小时 {} 分", s / 3600, s % 3600 / 60),
+    if crate::i18n::is_en() {
+        match s {
+            0..=59 => format!("{}s left", s.max(1)),
+            60..=599 if s % 60 == 0 => format!("{}m left", s / 60),
+            60..=599 => format!("{}m {}s left", s / 60, s % 60),
+            600..=3599 => format!("~{}m left", (s + 30) / 60),
+            _ => format!("~{}h {}m left", s / 3600, s % 3600 / 60),
+        }
+    } else {
+        match s {
+            0..=59 => format!("剩余 {} 秒", s.max(1)),
+            60..=599 if s % 60 == 0 => format!("剩余 {} 分", s / 60),
+            60..=599 => format!("剩余 {} 分 {} 秒", s / 60, s % 60),
+            600..=3599 => format!("剩余约 {} 分", (s + 30) / 60),
+            _ => format!("剩余约 {} 小时 {} 分", s / 3600, s % 3600 / 60),
+        }
     }
 }
 
 /// What went wrong with a file, in words for the person (no OS error codes).
 pub fn io_why(e: &io::Error) -> String {
+    let tr = crate::i18n::tr;
     #[cfg(windows)]
     match e.raw_os_error() {
         // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
-        Some(32 | 33) => return "文件正被其他程序占用".into(),
+        Some(32 | 33) => return tr("文件正被其他程序占用", "File is in use by another program").into(),
         // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL
-        Some(39 | 112) => return "磁盘空间不足".into(),
+        Some(39 | 112) => return tr("磁盘空间不足", "Insufficient disk space").into(),
         _ => {}
     }
     match e.kind() {
-        io::ErrorKind::StorageFull => "磁盘空间不足".into(),
-        io::ErrorKind::QuotaExceeded => "超出磁盘配额".into(),
-        io::ErrorKind::PermissionDenied => "没有权限".into(),
-        io::ErrorKind::NotFound => "文件不存在（可能已被移动或删除）".into(),
-        io::ErrorKind::ReadOnlyFilesystem => "磁盘是只读的".into(),
-        io::ErrorKind::FileTooLarge => "文件太大，这个磁盘的格式存不下（如 FAT32 最大 4 GB）".into(),
-        io::ErrorKind::InvalidFilename => "文件名在这台电脑上无效".into(),
+        io::ErrorKind::StorageFull => tr("磁盘空间不足", "Insufficient disk space").into(),
+        io::ErrorKind::QuotaExceeded => tr("超出磁盘配额", "Disk quota exceeded").into(),
+        io::ErrorKind::PermissionDenied => tr("没有权限", "Permission denied").into(),
+        io::ErrorKind::NotFound => tr("文件不存在（可能已被移动或删除）", "File not found (may have been moved or deleted)").into(),
+        io::ErrorKind::ReadOnlyFilesystem => tr("磁盘是只读的", "Disk is read-only").into(),
+        io::ErrorKind::FileTooLarge => tr(
+            "文件太大，这个磁盘的格式存不下（如 FAT32 最大 4 GB）",
+            "File is too large for this disk format (e.g., FAT32 max is 4 GB)",
+        )
+        .into(),
+        io::ErrorKind::InvalidFilename => tr("文件名在这台电脑上无效", "Invalid file name on this computer").into(),
         _ => e.to_string(),
     }
 }
@@ -293,7 +435,13 @@ pub fn free_space(dir: &Path) -> Option<u64> {
 /// Why `total` bytes can't go into `dest`, if they can't.
 fn space_problem(dest: &Path, total: u64) -> Option<String> {
     let free = free_space(dest)?;
-    (total > free).then(|| format!("磁盘空间不足：需要 {}，只剩 {}", size(total), size(free)))
+    (total > free).then(|| {
+        if crate::i18n::is_en() {
+            format!("Insufficient disk space: need {}, only {} free", size(total), size(free))
+        } else {
+            format!("磁盘空间不足：需要 {}，只剩 {}", size(total), size(free))
+        }
+    })
 }
 
 pub type EventFn = Arc<dyn Fn(FileEvent) + Send + Sync>;
@@ -594,7 +742,14 @@ impl Inner {
             Some(Want::Dir { tx, .. }) => {
                 let _ = tx.send(Err(why));
             }
-            Some(Want::Download { label }) => (self.ev)(FileEvent::Notice(format!("无法下载{label}：{why}"))),
+            Some(Want::Download { label }) => {
+                let msg = if crate::i18n::is_en() {
+                    format!("Cannot download {label}: {why}")
+                } else {
+                    format!("无法下载{label}：{why}")
+                };
+                (self.ev)(FileEvent::Notice(msg));
+            }
             None => {}
         }
     }
@@ -606,14 +761,14 @@ impl Inner {
             if let Some(w) = self.wants.lock().unwrap().remove(&r) {
                 match w {
                     Want::Listing { tx, .. } => {
-                        let _ = tx.send(Err("连接已断开".into()));
+                        let _ = tx.send(Err(disconnected_msg().into()));
                     }
-                    Want::Stream(p) => p.finish(Err("连接已断开".into())),
+                    Want::Stream(p) => p.finish(Err(disconnected_msg().into())),
                     Want::Fetch(tx) => {
-                        let _ = tx.send(Err("连接已断开".into()));
+                        let _ = tx.send(Err(disconnected_msg().into()));
                     }
                     Want::Dir { tx, .. } => {
-                        let _ = tx.send(Err("连接已断开".into()));
+                        let _ = tx.send(Err(disconnected_msg().into()));
                     }
                     Want::Repaste { .. } | Want::Download { .. } => {}
                 }
@@ -651,15 +806,25 @@ impl FileLink {
     /// Viewer side: opens the file connection for the session with `token`.
     pub fn connect(addr: SocketAddr, token: u32, dest: DestFn, ev: EventFn) -> anyhow::Result<FileLink> {
         use anyhow::{bail, Context};
-        let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).context("无法连接被控端")?;
+        let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3))
+            .context(crate::i18n::tr("无法连接被控端", "Cannot connect to host"))?;
         let _ = s.set_nodelay(true);
         write_msg(&mut s, FILE_HELLO, &token.to_le_bytes())?;
         s.set_read_timeout(Some(Duration::from_secs(5)))?;
         match read_msg(&mut s) {
             Ok((FILE_HELLO, b)) if b.first() == Some(&0) => {}
-            Ok((FILE_HELLO, b)) if b.first() == Some(&2) => bail!("这个被控端（命令行版）不支持文件传输"),
-            Ok((FILE_HELLO, _)) => bail!("被控端拒绝了文件连接（会话已结束？）"),
-            _ => bail!("被控端版本较旧，不支持文件传输，请更新它"),
+            Ok((FILE_HELLO, b)) if b.first() == Some(&2) => bail!("{}", crate::i18n::tr(
+                "这个被控端（命令行版）不支持文件传输",
+                "This host (CLI mode) does not support file transfers",
+            )),
+            Ok((FILE_HELLO, _)) => bail!("{}", crate::i18n::tr(
+                "被控端拒绝了文件连接（会话已结束？）",
+                "Host refused the file transfer connection (session ended?)",
+            )),
+            _ => bail!("{}", crate::i18n::tr(
+                "被控端版本较旧，不支持文件传输，请更新它",
+                "Host version is too old to support file transfers. Please update it.",
+            )),
         }
         s.set_read_timeout(None)?;
         Ok(Self::start(s, dest, ev)?)
@@ -774,14 +939,14 @@ impl FileLink {
     pub fn list_dir(&self, path: &str, hidden: bool, timeout: Duration) -> Result<DirList, String> {
         let (tx, rx) = mpsc::channel();
         let Some(req) = self.0.want(Want::Dir { tx, got: None }) else {
-            return Err("文件传输连接已断开".into());
+            return Err(crate::i18n::tr("文件传输连接已断开", "File transfer connection lost").into());
         };
         let mut w = Writer::with_capacity(path.len() + 8);
         w.u32(req).u8(if hidden { FILE_DIR_HIDDEN } else { 0 }).str16(path);
         self.0.post(FILE_DIR, w.0);
         let r = rx.recv_timeout(timeout);
         self.0.wants.lock().unwrap().remove(&req);
-        r.unwrap_or_else(|_| Err("对方电脑没有回应".into()))
+        r.unwrap_or_else(|_| Err(no_answer_msg().into()))
     }
 
     /// Viewer: has the host send `paths` (as `list_dir` gave them) into this side's Downloads, as
@@ -792,9 +957,11 @@ impl FileLink {
         }
         let first = paths[0].trim_end_matches(['/', '\\']);
         let first = first.rsplit(['/', '\\']).next().unwrap_or(first);
+        let q = quote_name(first);
         let label = match paths.len() {
-            1 => format!("「{first}」"),
-            n => format!("「{first}」等 {n} 项"),
+            1 => q,
+            n if crate::i18n::is_en() => format!("{q} and {} more", n - 1),
+            n => format!("{q} 等 {n} 项"),
         };
         let Some(req) = self.0.want(Want::Download { label }) else {
             return false;
@@ -813,14 +980,14 @@ impl FileLink {
     pub fn list_clip(&self, clip: u32, timeout: Duration) -> Result<Vec<ListEntry>, String> {
         let (tx, rx) = mpsc::channel();
         let Some(req) = self.0.want(Want::Listing { tx, got: Vec::new() }) else {
-            return Err("连接已断开".into());
+            return Err(disconnected_msg().into());
         };
         let mut w = Writer::with_capacity(8);
         w.u32(req).u32(clip);
         self.0.post(FILE_LIST, w.0);
         let r = rx.recv_timeout(timeout);
         self.0.wants.lock().unwrap().remove(&req);
-        r.unwrap_or_else(|_| Err("对方电脑没有回应".into()))
+        r.unwrap_or_else(|_| Err(no_answer_msg().into()))
     }
 
     /// Opens file `index` of `list_clip(clip)` on the peer, read on demand as a stream (`size` as listed).
@@ -835,7 +1002,7 @@ impl FileLink {
         let Some(req) = self.0.want(Want::Fetch(tx)) else {
             // Link already closed: `want` returned None without inserting.
             let (etx, erx) = mpsc::channel();
-            let _ = etx.send(Err("连接已断开".into()));
+            let _ = etx.send(Err(disconnected_msg().into()));
             return erx;
         };
         let mut w = Writer::with_capacity(20);
@@ -950,21 +1117,31 @@ fn collect(paths: &[PathBuf], stop: &dyn Fn() -> bool) -> Vec<Entry> {
 /// "a.txt", "照片（37 个文件）", "a.txt 等 3 项"; before the files are listed (`entries` None):
 /// "照片", "a.txt 等 3 项".
 fn label(paths: &[PathBuf], entries: Option<&[Entry]>) -> String {
+    let en = crate::i18n::is_en();
     let name = |p: &PathBuf| p.file_name().map_or_else(|| p.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
     let Some(entries) = entries else {
-        let first = format!("「{}」", paths.first().map(name).unwrap_or_default());
+        let first = quote_name(&paths.first().map(name).unwrap_or_default());
         return match paths.len() {
             0 | 1 => first,
+            n if en => format!("{first} and {} more", n - 1),
             n => format!("{first} 等 {n} 项"),
         };
     };
     let tops: Vec<&Entry> = entries.iter().filter(|e| !e.rel.contains('/')).collect();
     let files = entries.iter().filter(|e| !e.dir).count();
     let first = tops.first().map(|e| e.rel.clone()).unwrap_or_else(|| paths.first().map(name).unwrap_or_default());
-    let first = format!("「{first}」");
+    let first = quote_name(&first);
     match tops.len() {
-        0 | 1 if tops.first().is_some_and(|e| e.dir) => format!("{first}（{files} 个文件）"),
+        0 | 1 if tops.first().is_some_and(|e| e.dir) => {
+            if en {
+                let word = if files == 1 { "file" } else { "files" };
+                format!("{first} ({files} {word})")
+            } else {
+                format!("{first}（{files} 个文件）")
+            }
+        }
         0 | 1 => first,
+        n if en => format!("{first} and {} more", n - 1),
         n => format!("{first} 等 {n} 项"),
     }
 }
@@ -1021,7 +1198,7 @@ fn send_loop(link: &Inner, ev: EventFn) {
                         send_batch(link, id, &paths, Purpose::Save, Some(req), &ev);
                     }
                     Some(Err(why)) => refuse(link, req, &why),
-                    None => refuse(link, req, NO_BROWSE),
+                    None => refuse(link, req, no_browse()),
                 }
             }
         }
@@ -1066,13 +1243,17 @@ fn send_batch(link: &Inner, id: u32, paths: &[PathBuf], purpose: Purpose, req: O
     let label = label(paths, Some(&entries));
     if link.cancel_send.load(Relaxed) == id {
         if let Some(r) = req {
-            refuse(link, r, "发送已取消");
+            refuse(link, r, crate::i18n::tr("发送已取消", "Send cancelled"));
         }
         ev(FileEvent::Cancelled { dir, id, label, by_peer: false });
         return false;
     }
     if entries.is_empty() {
-        let why: String = "没有可发送的文件（不存在或无法读取）".into();
+        let why: String = crate::i18n::tr(
+            "没有可发送的文件（不存在或无法读取）",
+            "No files to send (missing or unreadable)",
+        )
+        .into();
         if let Some(r) = req {
             refuse(link, r, &why);
         }
@@ -1082,7 +1263,7 @@ fn send_batch(link: &Inner, id: u32, paths: &[PathBuf], purpose: Purpose, req: O
     let total: u64 = entries.iter().map(|e| e.size).sum();
     let files = entries.iter().filter(|e| !e.dir).count() as u32;
     if !link.send(FILE_BATCH, &batch_head(id, files, total, &label, purpose.code(), req)) {
-        ev(FileEvent::Failed { dir, id, label, why: "连接已断开".into() });
+        ev(FileEvent::Failed { dir, id, label, why: disconnected_msg().into() });
         return false;
     }
     ev(FileEvent::Progress { dir, id, label: label.clone(), done: 0, total, bytes_per_s: 0.0, queued: link.queued(), purpose });
@@ -1108,7 +1289,12 @@ fn send_batch(link: &Inner, id: u32, paths: &[PathBuf], purpose: Purpose, req: O
                 Ok(f) => f,
                 Err(err) => {
                     if files == 1 {
-                        break 'batch Some(Stop::Error(format!("无法读取「{}」：{}", e.rel, io_why(&err))));
+                        let msg = if crate::i18n::is_en() {
+                            format!("Cannot read \"{}\": {}", e.rel, io_why(&err))
+                        } else {
+                            format!("无法读取「{}」：{}", e.rel, io_why(&err))
+                        };
+                        break 'batch Some(Stop::Error(msg));
                     }
                     skipped += 1;
                     continue;
@@ -1127,9 +1313,23 @@ fn send_batch(link: &Inner, id: u32, paths: &[PathBuf], purpose: Purpose, req: O
                 }
                 let want = left.min(FILE_CHUNK as u64) as usize;
                 let n = match read_retry(&mut f, &mut buf[..want]) {
-                    Ok(0) => break 'batch Some(Stop::Error(format!("「{}」在发送过程中被修改了", e.rel))),
+                    Ok(0) => {
+                        let msg = if crate::i18n::is_en() {
+                            format!("\"{}\" changed while sending", e.rel)
+                        } else {
+                            format!("「{}」在发送过程中被修改了", e.rel)
+                        };
+                        break 'batch Some(Stop::Error(msg));
+                    }
                     Ok(n) => n,
-                    Err(err) => break 'batch Some(Stop::Error(format!("读取「{}」出错：{}", e.rel, io_why(&err)))),
+                    Err(err) => {
+                        let msg = if crate::i18n::is_en() {
+                            format!("Error reading \"{}\": {}", e.rel, io_why(&err))
+                        } else {
+                            format!("读取「{}」出错：{}", e.rel, io_why(&err))
+                        };
+                        break 'batch Some(Stop::Error(msg));
+                    }
                 };
                 if !link.send(FILE_DATA, &buf[..n]) {
                     break 'batch Some(Stop::Lost);
@@ -1171,11 +1371,11 @@ fn send_batch(link: &Inner, id: u32, paths: &[PathBuf], purpose: Purpose, req: O
         Some(Stop::Cancelled) => FileEvent::Cancelled { dir, id, label, by_peer: false },
         Some(Stop::PeerCancelled) => FileEvent::Cancelled { dir, id, label, by_peer: true },
         Some(Stop::PeerFailed(why)) => {
-            let why = why.map(|w| format!("对方电脑上{w}")).unwrap_or_else(|| "对方停止了接收".into());
+            let why = peer_error(why, "对方停止了接收", "Remote stopped receiving");
             FileEvent::Failed { dir, id, label, why }
         }
         Some(Stop::Error(why)) => FileEvent::Failed { dir, id, label, why },
-        Some(Stop::Lost) => FileEvent::Failed { dir, id, label, why: "连接已断开".into() },
+        Some(Stop::Lost) => FileEvent::Failed { dir, id, label, why: disconnected_msg().into() },
     });
     all
 }
@@ -1184,7 +1384,7 @@ fn send_batch(link: &Inner, id: u32, paths: &[PathBuf], purpose: Purpose, req: O
 /// batch of one file (FILE_FOR_STREAM) whose bytes the peer hands to whoever reads the stream.
 /// Nothing shows here but failures.
 fn send_stream(link: &Inner, id: u32, req: u32, abs: &Path, rel: &str, offset: u64, max_len: Option<u64>, ev: &EventFn) {
-    let label = format!("「{}」", rel.rsplit('/').next().unwrap_or(rel));
+    let label = quote_name(rel.rsplit('/').next().unwrap_or(rel));
     let opened = File::open(abs).and_then(|mut f| {
         let len = f.metadata()?.len();
         f.seek(SeekFrom::Start(offset.min(len)))?;
@@ -1207,7 +1407,14 @@ fn send_stream(link: &Inner, id: u32, req: u32, abs: &Path, rel: &str, offset: u
     };
     let (mut f, total) = match opened {
         Ok(x) => x,
-        Err(e) => return fail(format!("无法读取「{rel}」：{}", io_why(&e))),
+        Err(e) => {
+            let msg = if crate::i18n::is_en() {
+                format!("Cannot read \"{rel}\": {}", io_why(&e))
+            } else {
+                format!("无法读取「{rel}」：{}", io_why(&e))
+            };
+            return fail(msg);
+        }
     };
     let mut b = Writer::with_capacity(rel.len() + 16);
     b.u8(0).u64(total).str16(rel);
@@ -1235,9 +1442,23 @@ fn send_stream(link: &Inner, id: u32, req: u32, abs: &Path, rel: &str, offset: u
         }
         let want = left.min(FILE_CHUNK as u64) as usize;
         let n = match read_retry(&mut f, &mut buf[..want]) {
-            Ok(0) => return fail(format!("「{rel}」在发送过程中被修改了")),
+            Ok(0) => {
+                let msg = if crate::i18n::is_en() {
+                    format!("\"{rel}\" changed while sending")
+                } else {
+                    format!("「{rel}」在发送过程中被修改了")
+                };
+                return fail(msg);
+            }
             Ok(n) => n,
-            Err(e) => return fail(format!("读取「{rel}」出错：{}", io_why(&e))),
+            Err(e) => {
+                let msg = if crate::i18n::is_en() {
+                    format!("Error reading \"{rel}\": {}", io_why(&e))
+                } else {
+                    format!("读取「{rel}」出错：{}", io_why(&e))
+                };
+                return fail(msg);
+            }
         };
         if !link.send(FILE_DATA, &buf[..n]) {
             return;
@@ -1312,12 +1533,21 @@ impl Incoming {
     }
 
     fn begin(&mut self, kind: u8, size: u64, path: &str) -> Result<(), String> {
+        let en = crate::i18n::is_en();
         let comps = sanitize(path);
-        let Some(top) = comps.first() else { return Err(format!("无效的文件名「{path}」")) };
+        let Some(top) = comps.first() else {
+            return Err(if en { format!("Invalid file name \"{path}\"") } else { format!("无效的文件名「{path}」") });
+        };
         let base = match self.tops.get(top) {
             Some(p) => p.clone(),
             None => {
-                fs::create_dir_all(&self.dest).map_err(|e| format!("无法创建「{}」：{}", self.dest.display(), io_why(&e)))?;
+                fs::create_dir_all(&self.dest).map_err(|e| {
+                    if en {
+                        format!("Cannot create \"{}\": {}", self.dest.display(), io_why(&e))
+                    } else {
+                        format!("无法创建「{}」：{}", self.dest.display(), io_why(&e))
+                    }
+                })?;
                 let p = unique(&self.dest, top);
                 self.tops.insert(top.clone(), p.clone());
                 self.items.push(p.clone());
@@ -1326,38 +1556,78 @@ impl Incoming {
         };
         let full = comps[1..].iter().fold(base, |p, c| p.join(c));
         if kind == 1 {
-            return fs::create_dir_all(&full).map_err(|e| format!("无法创建文件夹「{}」：{}", full.display(), io_why(&e)));
+            return fs::create_dir_all(&full).map_err(|e| {
+                if en {
+                    format!("Cannot create folder \"{}\": {}", full.display(), io_why(&e))
+                } else {
+                    format!("无法创建文件夹「{}」：{}", full.display(), io_why(&e))
+                }
+            });
         }
         if let Some(parent) = full.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("无法创建文件夹「{}」：{}", parent.display(), io_why(&e)))?;
+            fs::create_dir_all(parent).map_err(|e| {
+                if en {
+                    format!("Cannot create folder \"{}\": {}", parent.display(), io_why(&e))
+                } else {
+                    format!("无法创建文件夹「{}」：{}", parent.display(), io_why(&e))
+                }
+            })?;
         }
         let mut tmp = full.clone().into_os_string();
         tmp.push(PART);
         let tmp = PathBuf::from(tmp);
-        let f = File::create(&tmp).map_err(|e| format!("无法写入「{}」：{}", full.display(), io_why(&e)))?;
+        let f = File::create(&tmp).map_err(|e| {
+            if en {
+                format!("Cannot write \"{}\": {}", full.display(), io_why(&e))
+            } else {
+                format!("无法写入「{}」：{}", full.display(), io_why(&e))
+            }
+        })?;
         self.cur = Some(Cur { f, tmp, full, rel: path.to_string(), expect: size, got: 0 });
         Ok(())
     }
 
     fn data(&mut self, body: &[u8]) -> Result<(), String> {
+        let en = crate::i18n::is_en();
         self.done += body.len() as u64;
         let Some(c) = self.cur.as_mut() else { return Ok(()) };
         c.got += body.len() as u64;
         if c.got > c.expect {
-            return Err(format!("「{}」收到的数据比大小多", c.rel));
+            return Err(if en {
+                format!("Received more data than expected for \"{}\"", c.rel)
+            } else {
+                format!("「{}」收到的数据比大小多", c.rel)
+            });
         }
-        c.f.write_all(body).map_err(|e| format!("写入「{}」出错：{}", c.full.display(), io_why(&e)))
+        c.f.write_all(body).map_err(|e| {
+            if en {
+                format!("Error writing \"{}\": {}", c.full.display(), io_why(&e))
+            } else {
+                format!("写入「{}」出错：{}", c.full.display(), io_why(&e))
+            }
+        })
     }
 
     fn end_file(&mut self) -> Result<(), String> {
+        let en = crate::i18n::is_en();
         let Some(c) = self.cur.take() else { return Ok(()) };
         if c.got != c.expect {
             let _ = fs::remove_file(&c.tmp);
-            return Err(format!("「{}」没有收完整（{} / {}）", c.rel, size(c.got), size(c.expect)));
+            return Err(if en {
+                format!("Incomplete file \"{}\" ({} / {})", c.rel, size(c.got), size(c.expect))
+            } else {
+                format!("「{}」没有收完整（{} / {}）", c.rel, size(c.got), size(c.expect))
+            });
         }
         drop(c.f);
         let target = if c.full.exists() { unique(c.full.parent().unwrap_or(&self.dest), &file_name(&c.full)) } else { c.full };
-        fs::rename(&c.tmp, &target).map_err(|e| format!("无法保存「{}」：{}", target.display(), io_why(&e)))
+        fs::rename(&c.tmp, &target).map_err(|e| {
+            if en {
+                format!("Cannot save \"{}\": {}", target.display(), io_why(&e))
+            } else {
+                format!("无法保存「{}」：{}", target.display(), io_why(&e))
+            }
+        })
     }
 
     /// An error here: nothing is kept, the sender is told to stop, the person is told why.
@@ -1415,19 +1685,27 @@ fn recv_loop(link: &Arc<Inner>, mut rd: TcpStream, dest: DestFn, ev: EventFn) {
             b.discard();
             b.stopped = true;
             ev(FileEvent::Cancelled { dir: Dir::Recv, id: b.id, label: b.label.clone(), by_peer: false });
-            fetched(link, b.purpose, Err("已取消".into()));
+            fetched(link, b.purpose, Err(crate::i18n::tr("已取消", "Cancelled").into()));
         }
         let mut r = Reader::new(&body);
         match ty {
             FILE_BATCH => {
                 if let Some(mut old) = inc.take().filter(|b| !b.stopped) {
                     old.discard();
-                    let why = "对方没有发完就开始了下一批".to_string();
+                    let why = crate::i18n::tr(
+                        "对方没有发完就开始了下一批",
+                        "Remote started a new batch before finishing the previous one",
+                    )
+                    .to_string();
                     fetched(link, old.purpose, Err(why.clone()));
                     ev(FileEvent::Failed { dir: Dir::Recv, id: old.id, label: old.label, why });
                 }
                 if let Some(old) = stream.take().filter(|s| !s.stopped) {
-                    old.pipe.finish(Err("对方没有发完就开始了下一批".into()));
+                    old.pipe.finish(Err(crate::i18n::tr(
+                        "对方没有发完就开始了下一批",
+                        "Remote started a new batch before finishing the previous one",
+                    )
+                    .into()));
                 }
                 let (Some(id), Some(_count), Some(total), Some(label)) = (r.u32(), r.u32(), r.u64(), r.str8()) else {
                     continue;
@@ -1537,8 +1815,8 @@ fn recv_loop(link: &Arc<Inner>, mut rd: TcpStream, dest: DestFn, ev: EventFn) {
                     if !s.stopped {
                         s.pipe.finish(match status {
                             FILE_END_OK => Ok(()),
-                            FILE_END_CANCELLED => Err("对方取消了发送".into()),
-                            _ => Err(why.map(|w| format!("对方电脑上{w}")).unwrap_or_else(|| "对方中止了发送".into())),
+                            FILE_END_CANCELLED => Err(crate::i18n::tr("对方取消了发送", "Remote cancelled sending").into()),
+                            _ => Err(peer_error(why, "对方中止了发送", "Remote aborted sending")),
                         });
                     }
                     continue;
@@ -1565,18 +1843,18 @@ fn recv_loop(link: &Arc<Inner>, mut rd: TcpStream, dest: DestFn, ev: EventFn) {
                     }
                     FILE_END_OK => {
                         b.discard();
-                        let why = "最后一个文件没有收完整".to_string();
+                        let why = crate::i18n::tr("最后一个文件没有收完整", "The last file was incomplete").to_string();
                         fetched(link, purpose, Err(why.clone()));
                         ev(FileEvent::Failed { dir: Dir::Recv, id, label, why });
                     }
                     FILE_END_CANCELLED => {
                         b.discard();
-                        fetched(link, purpose, Err("对方取消了发送".into()));
+                        fetched(link, purpose, Err(crate::i18n::tr("对方取消了发送", "Remote cancelled sending").into()));
                         ev(FileEvent::Cancelled { dir: Dir::Recv, id, label, by_peer: true });
                     }
                     _ => {
                         b.discard();
-                        let why = why.map(|w| format!("对方电脑上{w}")).unwrap_or_else(|| "对方中止了发送".into());
+                        let why = peer_error(why, "对方中止了发送", "Remote aborted sending");
                         fetched(link, purpose, Err(why.clone()));
                         ev(FileEvent::Failed { dir: Dir::Recv, id, label, why });
                     }
@@ -1596,7 +1874,7 @@ fn recv_loop(link: &Arc<Inner>, mut rd: TcpStream, dest: DestFn, ev: EventFn) {
                 let items = link.pasted.lock().unwrap().get(&id).cloned().filter(|v| v.iter().all(|p| p.exists()));
                 match items {
                     Some(items) => ev(FileEvent::Paste(items)),
-                    None => req_failed(link, req, "对方电脑上已经没有这些文件"),
+                    None => req_failed(link, req, crate::i18n::tr("对方电脑上已经没有这些文件", "Those files are no longer on the remote computer")),
                 }
             }
             FILE_LIST => {
@@ -1660,11 +1938,11 @@ fn recv_loop(link: &Arc<Inner>, mut rd: TcpStream, dest: DestFn, ev: EventFn) {
     };
     if let Some(mut b) = inc.take().filter(|b| !b.stopped) {
         b.discard();
-        fetched(link, b.purpose, Err("连接已断开".into()));
-        ev(FileEvent::Failed { dir: Dir::Recv, id: b.id, label: b.label.clone(), why: "连接已断开".into() });
+        fetched(link, b.purpose, Err(disconnected_msg().into()));
+        ev(FileEvent::Failed { dir: Dir::Recv, id: b.id, label: b.label.clone(), why: disconnected_msg().into() });
     }
     if let Some(s) = stream.take().filter(|s| !s.stopped) {
-        s.pipe.finish(Err("连接已断开".into()));
+        s.pipe.finish(Err(disconnected_msg().into()));
     }
     link.shut();
     link.fail_wants();
@@ -1704,23 +1982,30 @@ fn req_failed(link: &Arc<Inner>, req: u32, why: &str) {
     link.post(FILE_REQ_FAILED, w.0);
 }
 
-const CLIP_GONE: &str = "对方电脑上复制的内容已经变了，请在那里重新复制";
+pub(crate) fn clip_gone() -> &'static str {
+    crate::i18n::tr(
+        "对方电脑上复制的内容已经变了，请在那里重新复制",
+        "The clipboard on the remote computer has changed. Please copy again.",
+    )
+}
 
 /// What is in `clip`, looked up with the host's access (Inner::access).
 fn listing(link: &Inner, shelf: &Shelf, clip: u32) -> Result<Arc<Vec<Entry>>, String> {
     let _access = link.access()?;
-    shelf.listing(clip).ok_or_else(|| CLIP_GONE.into())
+    shelf.listing(clip).ok_or_else(|| clip_gone().into())
 }
 
 /// FILE_LIST: the listing of a copied clip, in parts of at most ~900 KB.
 fn serve_list(link: &Arc<Inner>, req: u32, clip: u32) {
-    let Some(shelf) = link.shelf() else { return req_failed(link, req, "对方电脑不支持复制粘贴文件") };
+    let Some(shelf) = link.shelf() else {
+        return req_failed(link, req, crate::i18n::tr("对方电脑不支持复制粘贴文件", "Remote computer does not support file copy-paste"));
+    };
     let entries = match listing(link, &shelf, clip) {
         Ok(entries) => entries,
         Err(why) => return req_failed(link, req, &why),
     };
     if entries.is_empty() {
-        return req_failed(link, req, "复制的文件已不存在或无法读取");
+        return req_failed(link, req, crate::i18n::tr("复制的文件已不存在或无法读取", "Copied files no longer exist or cannot be read"));
     }
     let mut i = 0;
     loop {
@@ -1743,11 +2028,13 @@ fn serve_list(link: &Arc<Inner>, req: u32, clip: u32) {
 
 /// FILE_GET: every copied item as a Fetch batch, or one file of the listing as a stream.
 fn serve_get(link: &Arc<Inner>, req: u32, clip: u32, index: u32, offset: u64, max_len: Option<u64>) {
-    let Some(shelf) = link.shelf() else { return req_failed(link, req, "对方电脑不支持复制粘贴文件") };
+    let Some(shelf) = link.shelf() else {
+        return req_failed(link, req, crate::i18n::tr("对方电脑不支持复制粘贴文件", "Remote computer does not support file copy-paste"));
+    };
     let job = if index == FILE_GET_ALL {
         match shelf.paths(clip) {
             Some((paths, ours)) => Job::Batch { paths, purpose: Purpose::Fetch(req), ours },
-            None => return req_failed(link, req, CLIP_GONE),
+            None => return req_failed(link, req, clip_gone()),
         }
     } else {
         let ours = shelf.paths(clip).is_some_and(|(_, ours)| ours);
@@ -1757,19 +2044,21 @@ fn serve_get(link: &Arc<Inner>, req: u32, clip: u32, index: u32, offset: u64, ma
         };
         match entries.get(index as usize).filter(|e| !e.dir) {
             Some(e) => Job::Stream { req, abs: e.abs.clone(), rel: e.rel.clone(), offset, max_len, ours },
-            None => return req_failed(link, req, "要读取的文件不在复制的内容里"),
+            None => return req_failed(link, req, crate::i18n::tr("要读取的文件不在复制的内容里", "Requested file is not in the copied selection")),
         }
     };
     if link.push(job).is_none() {
-        req_failed(link, req, "连接已断开");
+        req_failed(link, req, disconnected_msg());
     }
 }
 
-const NO_BROWSE: &str = "对方电脑不支持浏览文件";
+fn no_browse() -> &'static str {
+    crate::i18n::tr("对方电脑不支持浏览文件", "Remote computer does not support file browsing")
+}
 
 /// FILE_DIR: what is in `path`, in parts of at most ~900 KB.
 fn serve_dir(link: &Arc<Inner>, req: u32, path: &str, hidden: bool) {
-    let Some(browse) = link.browse() else { return req_failed(link, req, NO_BROWSE) };
+    let Some(browse) = link.browse() else { return req_failed(link, req, no_browse()) };
     let list = match (browse.access)() {
         // The top level is only the check: `places` runs after the access ends (see Browse).
         Ok(access) if path.is_empty() => {
@@ -1805,16 +2094,29 @@ fn serve_dir(link: &Arc<Inner>, req: u32, path: &str, hidden: bool) {
 
 /// FILE_FETCH: checks that what was picked is still there, then queues it to be sent.
 fn serve_fetch(link: &Arc<Inner>, req: u32, paths: Vec<String>) {
-    let Some(browse) = link.browse() else { return req_failed(link, req, NO_BROWSE) };
+    let en = crate::i18n::is_en();
+    let Some(browse) = link.browse() else { return req_failed(link, req, no_browse()) };
     let checked = (browse.access)().and_then(|_access| {
         let mut out = Vec::with_capacity(paths.len());
         for p in &paths {
             let path = PathBuf::from(p);
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone());
             match fs::metadata(&path) {
-                Ok(_) if path.file_name().is_none() => return Err(format!("不能下载整个「{p}」，请进去选里面的文件或文件夹")),
+                Ok(_) if path.file_name().is_none() => {
+                    return Err(if en {
+                        format!("Cannot download all of \"{p}\"; open it and select files or folders inside")
+                    } else {
+                        format!("不能下载整个「{p}」，请进去选里面的文件或文件夹")
+                    });
+                }
                 Ok(_) => out.push(path),
-                Err(e) => return Err(format!("「{name}」：{}", io_why(&e))),
+                Err(e) => {
+                    return Err(if en {
+                        format!("\"{name}\": {}", io_why(&e))
+                    } else {
+                        format!("「{name}」：{}", io_why(&e))
+                    });
+                }
             }
         }
         Ok(out)
@@ -1822,10 +2124,10 @@ fn serve_fetch(link: &Arc<Inner>, req: u32, paths: Vec<String>) {
     match checked {
         Ok(paths) if !paths.is_empty() => {
             if link.push(Job::Download { paths, req }).is_none() {
-                req_failed(link, req, "连接已断开");
+                req_failed(link, req, disconnected_msg());
             }
         }
-        Ok(_) => req_failed(link, req, "没有选中任何文件"),
+        Ok(_) => req_failed(link, req, crate::i18n::tr("没有选中任何文件", "No files selected")),
         Err(why) => req_failed(link, req, &why),
     }
 }
@@ -1936,13 +2238,26 @@ pub fn browse_dir(path: &str, hidden: bool, browse: &Browse) -> Result<DirList, 
         dir = PathBuf::from(format!("{path}\\"));
     }
     let shown = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
-    let rd = fs::read_dir(&dir).map_err(|e| match e.kind() {
-        io::ErrorKind::PermissionDenied if cfg!(target_os = "macos") => {
-            format!("对方 Mac 不让 uulan 打开「{shown}」：在那台 Mac 上弹出的提示里点「允许」，或到「系统设置 › 隐私与安全性」里给 uulan 访问权限")
+    let rd = fs::read_dir(&dir).map_err(|e| {
+        let en = crate::i18n::is_en();
+        match e.kind() {
+            io::ErrorKind::PermissionDenied if cfg!(target_os = "macos") => {
+                if en {
+                    format!("The remote Mac denied access to \"{shown}\". Click Allow on the prompt there, or grant uulan access in System Settings › Privacy & Security.")
+                } else {
+                    format!("对方 Mac 不让 uulan 打开「{shown}」：在那台 Mac 上弹出的提示里点「允许」，或到「系统设置 › 隐私与安全性」里给 uulan 访问权限")
+                }
+            }
+            io::ErrorKind::PermissionDenied => {
+                if en { format!("Permission denied for \"{shown}\"") } else { format!("没有权限打开「{shown}」") }
+            }
+            io::ErrorKind::NotFound => {
+                if en { format!("\"{shown}\" does not exist (may have been moved or deleted)") } else { format!("「{shown}」不存在（可能已被移动或删除）") }
+            }
+            _ => {
+                if en { format!("Cannot open \"{shown}\": {}", io_why(&e)) } else { format!("无法打开「{shown}」：{}", io_why(&e)) }
+            }
         }
-        io::ErrorKind::PermissionDenied => format!("没有权限打开「{shown}」"),
-        io::ErrorKind::NotFound => format!("「{shown}」不存在（可能已被移动或删除）"),
-        _ => format!("无法打开「{shown}」：{}", io_why(&e)),
     })?;
     let mut entries = Vec::new();
     for k in rd.flatten() {
@@ -2148,7 +2463,7 @@ impl ClipStream {
             if self.cur.is_none() {
                 let p = Pipe::new();
                 let Some(req) = self.link.want(Want::Stream(p.clone())) else {
-                    return Err(io::Error::other("连接已断开"));
+                    return Err(io::Error::other(disconnected_msg()));
                 };
                 let mut w = Writer::with_capacity(28);
                 w.u32(req).u32(self.clip).u32(self.index).u64(self.pos).u64(STREAM_WINDOW);
@@ -2453,10 +2768,11 @@ impl ClipFiles {
 
     /// "「a.txt」", "「照片」", "「a.txt」等 3 项"
     pub fn label(&self) -> String {
-        let first = self.tops.first().map(|t| t.0.as_str()).unwrap_or("");
+        let first = quote_name(self.tops.first().map(|t| t.0.as_str()).unwrap_or(""));
         match self.tops.len() {
-            0 | 1 => format!("「{first}」"),
-            n => format!("「{first}」等 {n} 项"),
+            0 | 1 => first,
+            n if crate::i18n::is_en() => format!("{first} and {} more", n - 1),
+            n => format!("{first}等 {n} 项"),
         }
     }
 }
@@ -2611,13 +2927,18 @@ impl Active {
     }
 
     fn row(&self) -> Row {
+        let en = crate::i18n::is_en();
         let arrow = if self.dir == Dir::Send { "↑" } else { "↓" };
-        let title = format!("{arrow} {}{}", verb(self.dir, self.purpose), self.label);
+        let title = if en {
+            format!("{arrow} {} {}", verb(self.dir, self.purpose), self.label)
+        } else {
+            format!("{arrow} {}{}", verb(self.dir, self.purpose), self.label)
+        };
         let mut parts = Vec::new();
         if self.cancelling {
-            parts.push("正在取消…".to_string());
+            parts.push(crate::i18n::tr("正在取消…", "Cancelling…").to_string());
         } else if self.preparing {
-            parts.push("正在统计文件…".to_string());
+            parts.push(crate::i18n::tr("正在统计文件…", "Counting files…").to_string());
         } else {
             parts.push(format!("{} / {}", size(self.done), size(self.total)));
             if self.rate >= 1.0 {
@@ -2628,7 +2949,11 @@ impl Active {
             }
         }
         if self.queued > 0 {
-            parts.push(format!("另有 {} 批排队", self.queued));
+            if en {
+                parts.push(format!("{} more queued", self.queued));
+            } else {
+                parts.push(format!("另有 {} 批排队", self.queued));
+            }
         }
         let fraction = (!self.preparing).then(|| (percent(self.done, self.total) / 100.0) as f32);
         Row { dir: self.dir, title, detail: parts.join("  ·  "), fraction, cancelling: self.cancelling }
@@ -2797,12 +3122,22 @@ mod tests {
 
     #[test]
     fn remaining_time() {
-        assert_eq!(remaining(0.2), "剩余 1 秒");
-        assert_eq!(remaining(8.0), "剩余 8 秒");
-        assert_eq!(remaining(120.0), "剩余 2 分");
-        assert_eq!(remaining(125.0), "剩余 2 分 5 秒");
-        assert_eq!(remaining(25.0 * 60.0 + 10.0), "剩余约 25 分");
-        assert_eq!(remaining(4800.0), "剩余约 1 小时 20 分");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(remaining(0.2), "剩余 1 秒");
+            assert_eq!(remaining(8.0), "剩余 8 秒");
+            assert_eq!(remaining(120.0), "剩余 2 分");
+            assert_eq!(remaining(125.0), "剩余 2 分 5 秒");
+            assert_eq!(remaining(25.0 * 60.0 + 10.0), "剩余约 25 分");
+            assert_eq!(remaining(4800.0), "剩余约 1 小时 20 分");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(remaining(0.2), "1s left");
+            assert_eq!(remaining(8.0), "8s left");
+            assert_eq!(remaining(120.0), "2m left");
+            assert_eq!(remaining(125.0), "2m 5s left");
+            assert_eq!(remaining(25.0 * 60.0 + 10.0), "~25m left");
+            assert_eq!(remaining(4800.0), "~1h 20m left");
+        });
     }
 
     #[test]
@@ -2811,69 +3146,94 @@ mod tests {
         let free = free_space(&d.join("not/there/yet")).expect("free space");
         assert!(free > 0);
         assert_eq!(space_problem(&d, 1), None);
-        let why = space_problem(&d, u64::MAX / 2).unwrap();
-        assert!(why.starts_with("磁盘空间不足：需要"), "{why}");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let why = space_problem(&d, u64::MAX / 2).unwrap();
+            assert!(why.starts_with("磁盘空间不足：需要"), "{why}");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let why = space_problem(&d, u64::MAX / 2).unwrap();
+            assert!(why.starts_with("Insufficient disk space: need"), "{why}");
+        });
         let _ = fs::remove_dir_all(d);
     }
 
     #[test]
     fn readable_errors() {
-        assert_eq!(io_why(&io::Error::from(io::ErrorKind::PermissionDenied)), "没有权限");
-        assert_eq!(io_why(&io::Error::from(io::ErrorKind::StorageFull)), "磁盘空间不足");
-        #[cfg(unix)]
-        assert_eq!(io_why(&io::Error::from_raw_os_error(libc::ENOSPC)), "磁盘空间不足");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(io_why(&io::Error::from(io::ErrorKind::PermissionDenied)), "没有权限");
+            assert_eq!(io_why(&io::Error::from(io::ErrorKind::StorageFull)), "磁盘空间不足");
+            #[cfg(unix)]
+            assert_eq!(io_why(&io::Error::from_raw_os_error(libc::ENOSPC)), "磁盘空间不足");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(io_why(&io::Error::from(io::ErrorKind::PermissionDenied)), "Permission denied");
+            assert_eq!(io_why(&io::Error::from(io::ErrorKind::StorageFull)), "Insufficient disk space");
+        });
     }
 
     #[test]
     fn transfer_rows() {
-        let mut t = Transfers::default();
-        let label = "「照片」（3 个文件）".to_string();
-        let purpose = Purpose::Save;
-        assert!(t.apply(&FileEvent::Preparing { dir: Dir::Send, id: 1, label: "「照片」".into(), queued: 1, purpose }));
-        let r = &t.rows()[0];
-        assert_eq!((r.title.as_str(), r.detail.as_str(), r.fraction), ("↑ 发送「照片」", "正在统计文件…  ·  另有 1 批排队", None));
-        let mb = 1024 * 1024;
-        let p = FileEvent::Progress { dir: Dir::Send, id: 1, label: label.clone(), done: 25 * mb, total: 100 * mb, bytes_per_s: 10.0 * mb as f64, queued: 0, purpose };
-        t.apply(&p);
-        let r = &t.rows()[0];
-        assert_eq!(r.title, "↑ 发送「照片」（3 个文件）");
-        assert_eq!(r.detail, "25.0 MB / 100.0 MB  ·  10.0 MB/s  ·  剩余 8 秒");
-        assert_eq!(r.fraction, Some(0.25));
-        // Receiving shows below sending, whatever came first.
-        t.apply(&FileEvent::Progress { dir: Dir::Recv, id: 7, label: "「a.txt」".into(), done: 0, total: 5, bytes_per_s: 0.0, queued: 0, purpose });
-        assert_eq!(t.dirs(), [Dir::Send, Dir::Recv]);
-        assert_eq!(t.rows()[1].detail, "0 B / 5 B");
-        assert!(t.set_cancelling(Dir::Send));
-        t.apply(&p); // a progress event already on its way does not undo it
-        assert_eq!(t.rows()[0].detail, "正在取消…");
-        // The end of another batch id changes nothing; the end of this one removes the row.
-        assert!(!t.apply(&FileEvent::Cancelled { dir: Dir::Send, id: 2, label: label.clone(), by_peer: false }));
-        assert!(t.apply(&FileEvent::Cancelled { dir: Dir::Send, id: 1, label, by_peer: false }));
-        assert_eq!(t.dirs(), [Dir::Recv]);
-        assert_eq!(t.to_json()[0]["dir"], "recv");
-        assert!(t.apply(&FileEvent::Closed("gone".into())));
-        assert!(!t.is_active());
-        // A paste shows as such.
-        t.apply(&FileEvent::Progress { dir: Dir::Send, id: 3, label: "「a.txt」".into(), done: 0, total: 5, bytes_per_s: 0.0, queued: 0, purpose: Purpose::Paste });
-        assert_eq!(t.rows()[0].title, "↑ 粘贴「a.txt」");
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let mut t = Transfers::default();
+            let label = "「照片」（3 个文件）".to_string();
+            let purpose = Purpose::Save;
+            assert!(t.apply(&FileEvent::Preparing { dir: Dir::Send, id: 1, label: "「照片」".into(), queued: 1, purpose }));
+            let r = &t.rows()[0];
+            assert_eq!((r.title.as_str(), r.detail.as_str(), r.fraction), ("↑ 发送「照片」", "正在统计文件…  ·  另有 1 批排队", None));
+            let mb = 1024 * 1024;
+            let p = FileEvent::Progress { dir: Dir::Send, id: 1, label: label.clone(), done: 25 * mb, total: 100 * mb, bytes_per_s: 10.0 * mb as f64, queued: 0, purpose };
+            t.apply(&p);
+            let r = &t.rows()[0];
+            assert_eq!(r.title, "↑ 发送「照片」（3 个文件）");
+            assert_eq!(r.detail, "25.0 MB / 100.0 MB  ·  10.0 MB/s  ·  剩余 8 秒");
+            assert_eq!(r.fraction, Some(0.25));
+            t.apply(&FileEvent::Progress { dir: Dir::Recv, id: 7, label: "「a.txt」".into(), done: 0, total: 5, bytes_per_s: 0.0, queued: 0, purpose });
+            assert_eq!(t.dirs(), [Dir::Send, Dir::Recv]);
+            assert_eq!(t.rows()[1].detail, "0 B / 5 B");
+            assert!(t.set_cancelling(Dir::Send));
+            t.apply(&p);
+            assert_eq!(t.rows()[0].detail, "正在取消…");
+            assert!(!t.apply(&FileEvent::Cancelled { dir: Dir::Send, id: 2, label: label.clone(), by_peer: false }));
+            assert!(t.apply(&FileEvent::Cancelled { dir: Dir::Send, id: 1, label, by_peer: false }));
+            assert_eq!(t.dirs(), [Dir::Recv]);
+            assert_eq!(t.to_json()[0]["dir"], "recv");
+            assert!(t.apply(&FileEvent::Closed("gone".into())));
+            assert!(!t.is_active());
+            t.apply(&FileEvent::Progress { dir: Dir::Send, id: 3, label: "「a.txt」".into(), done: 0, total: 5, bytes_per_s: 0.0, queued: 0, purpose: Purpose::Paste });
+            assert_eq!(t.rows()[0].title, "↑ 粘贴「a.txt」");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let mut t = Transfers::default();
+            t.apply(&FileEvent::Preparing { dir: Dir::Send, id: 1, label: "\"photos\"".into(), queued: 1, purpose: Purpose::Save });
+            let r = &t.rows()[0];
+            assert_eq!((r.title.as_str(), r.detail.as_str()), ("↑ Sending \"photos\"", "Counting files…  ·  1 more queued"));
+        });
     }
 
     #[test]
     fn messages() {
-        let l = "「a.txt」".to_string();
-        let m = |e: FileEvent| e.message().unwrap();
-        assert_eq!(m(FileEvent::Cancelled { dir: Dir::Send, id: 1, label: l.clone(), by_peer: false }), "已取消发送「a.txt」");
-        assert_eq!(m(FileEvent::Cancelled { dir: Dir::Recv, id: 1, label: l.clone(), by_peer: true }), "对方取消了发送「a.txt」");
-        assert_eq!(m(FileEvent::Failed { dir: Dir::Send, id: 1, label: l.clone(), why: "连接已断开".into() }), "发送「a.txt」失败：连接已断开");
-        let done = FileEvent::Done { dir: Dir::Send, id: 1, label: l.clone(), total: 2048, items: Vec::new(), skipped: 2, purpose: Purpose::Save, secs: 2.0 };
-        assert_eq!(m(done.clone()), "已发送「a.txt」（2.0 KB），2 个文件无法读取，已跳过");
-        assert_eq!(done.log_line().unwrap(), "files: 已发送「a.txt」（2.0 KB），2 个文件无法读取，已跳过，用时 2.0 秒，平均 1.0 KB/s");
-        let paste = FileEvent::Done { dir: Dir::Send, id: 1, label: l.clone(), total: 5, items: Vec::new(), skipped: 0, purpose: Purpose::Paste, secs: 0.0 };
-        assert_eq!(m(paste), "已粘贴「a.txt」到对方电脑（5 B）");
-        let start = FileEvent::Progress { dir: Dir::Recv, id: 1, label: l.clone(), done: 0, total: 5, bytes_per_s: 0.0, queued: 0, purpose: Purpose::Save };
-        assert_eq!(start.log_line().unwrap(), "files: 正在接收「a.txt」（5 B）…");
-        let mid = FileEvent::Progress { dir: Dir::Recv, id: 1, label: l, done: 1, total: 5, bytes_per_s: 0.0, queued: 0, purpose: Purpose::Save };
-        assert_eq!(mid.log_line(), None);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            let l = "「a.txt」".to_string();
+            let m = |e: FileEvent| e.message().unwrap();
+            assert_eq!(m(FileEvent::Cancelled { dir: Dir::Send, id: 1, label: l.clone(), by_peer: false }), "已取消发送「a.txt」");
+            assert_eq!(m(FileEvent::Cancelled { dir: Dir::Recv, id: 1, label: l.clone(), by_peer: true }), "对方取消了发送「a.txt」");
+            assert_eq!(m(FileEvent::Failed { dir: Dir::Send, id: 1, label: l.clone(), why: "连接已断开".into() }), "发送「a.txt」失败：连接已断开");
+            let done = FileEvent::Done { dir: Dir::Send, id: 1, label: l.clone(), total: 2048, items: Vec::new(), skipped: 2, purpose: Purpose::Save, secs: 2.0 };
+            assert_eq!(m(done.clone()), "已发送「a.txt」（2.0 KB），2 个文件无法读取，已跳过");
+            assert_eq!(done.log_line().unwrap(), "files: 已发送「a.txt」（2.0 KB），2 个文件无法读取，已跳过，用时 2.0 秒，平均 1.0 KB/s");
+            let paste = FileEvent::Done { dir: Dir::Send, id: 1, label: l.clone(), total: 5, items: Vec::new(), skipped: 0, purpose: Purpose::Paste, secs: 0.0 };
+            assert_eq!(m(paste), "已粘贴「a.txt」到对方电脑（5 B）");
+            let start = FileEvent::Progress { dir: Dir::Recv, id: 1, label: l.clone(), done: 0, total: 5, bytes_per_s: 0.0, queued: 0, purpose: Purpose::Save };
+            assert_eq!(start.log_line().unwrap(), "files: 正在接收「a.txt」（5 B）…");
+            let mid = FileEvent::Progress { dir: Dir::Recv, id: 1, label: l, done: 1, total: 5, bytes_per_s: 0.0, queued: 0, purpose: Purpose::Save };
+            assert_eq!(mid.log_line(), None);
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            let l = "\"a.txt\"".to_string();
+            let m = |e: FileEvent| e.message().unwrap();
+            assert_eq!(m(FileEvent::Cancelled { dir: Dir::Send, id: 1, label: l.clone(), by_peer: false }), "Cancelled sending \"a.txt\"");
+            assert_eq!(m(FileEvent::Failed { dir: Dir::Send, id: 1, label: l, why: "Connection lost".into() }), "Failed to send \"a.txt\": Connection lost");
+        });
     }
 
     pub(super) type Events = Receiver<FileEvent>;
@@ -3072,7 +3432,7 @@ mod tests {
         viewer.close();
         go.send(()).unwrap();
         match end_of(&hrx, Dir::Recv) {
-            FileEvent::Failed { why, .. } => assert_eq!(why, "连接已断开"),
+            FileEvent::Failed { why, .. } => assert_eq!(why, disconnected_msg()),
             e => panic!("{e:?}"),
         }
         assert_eq!(listing(&to_host), Vec::<String>::new());
@@ -3120,7 +3480,7 @@ mod tests {
         let mut r = Reader::new(&body);
         assert_eq!((r.u32(), r.u8()), (Some(5), Some(FILE_CANCEL_ERROR)));
         let why = r.str16().unwrap();
-        assert!(why.contains("没有收完整"), "{why}");
+        assert!(why.contains("没有收完整") || why.contains("Incomplete file"), "{why}");
         match end_of(&rx, Dir::Recv) {
             FileEvent::Failed { why: w, .. } => assert_eq!(w, why),
             e => panic!("{e:?}"),
@@ -3151,9 +3511,9 @@ mod tests {
             write_msg(raw, FILE_BATCH_END, &w.0).unwrap();
         };
         ending(&mut raw, 1, FILE_END_FAILED, None);
-        assert!(matches!(end_of(&rx, Dir::Recv), FileEvent::Failed { why, .. } if why == "对方中止了发送"));
+        assert!(matches!(end_of(&rx, Dir::Recv), FileEvent::Failed { why, .. } if why == "对方中止了发送" || why == "Remote aborted sending"));
         ending(&mut raw, 2, FILE_END_FAILED, Some("读取「a.txt」出错：没有权限"));
-        assert!(matches!(end_of(&rx, Dir::Recv), FileEvent::Failed { why, .. } if why == "对方电脑上读取「a.txt」出错：没有权限"));
+        assert!(matches!(end_of(&rx, Dir::Recv), FileEvent::Failed { why, .. } if why == "对方电脑上读取「a.txt」出错：没有权限" || why == "Remote computer error: 读取「a.txt」出错：没有权限"));
         ending(&mut raw, 3, FILE_END_CANCELLED, None);
         assert!(matches!(end_of(&rx, Dir::Recv), FileEvent::Cancelled { by_peer: true, .. }));
         assert_eq!(listing(&d), Vec::<String>::new());
@@ -3180,7 +3540,7 @@ mod tests {
                 Err(_) => break None,
             }
         });
-        assert!(matches!(end_of(&rx, Dir::Send), FileEvent::Failed { why, .. } if why == "对方停止了接收"));
+        assert!(matches!(end_of(&rx, Dir::Send), FileEvent::Failed { why, .. } if why == "对方停止了接收" || why == "Remote stopped receiving"));
         assert_eq!(reader.join().unwrap(), Some(FILE_END_FAILED));
         for d in [src, d] {
             let _ = fs::remove_dir_all(d);
@@ -3291,7 +3651,7 @@ mod tests {
         assert_eq!(clip.tops, [("tree".to_string(), true), ("one.txt".to_string(), false)]);
         assert_eq!((clip.files, clip.total), (Some(3), Some((FILE_CHUNK * 2 + 5 + 5 + 3) as u64)));
         assert_eq!(ClipFiles::decode(&clip.encode()[1..]), Some(clip.clone()));
-        assert_eq!(clip.label(), "「tree」等 2 项");
+        assert_eq!(clip.label(), crate::i18n::tr("「tree」等 2 项", "\"tree\" and 1 more"));
 
         let list = viewer.list_clip(clip.id, Duration::from_secs(10)).unwrap();
         let rels: Vec<&str> = list.iter().map(|e| e.rel.as_str()).collect();
@@ -3313,15 +3673,17 @@ mod tests {
         assert_eq!(read_all(&mut b).unwrap(), b"hello");
         // A folder can't be read; nor what is gone.
         let mut d = viewer.open_clip_file(clip.id, 0, 0);
-        assert!(read_all(&mut d).unwrap_err().to_string().contains("不在复制的内容里"));
+        let err = read_all(&mut d).unwrap_err().to_string();
+        assert!(err.contains("不在复制的内容里") || err.contains("not in the copied selection"), "{err}");
         fs::remove_file(src.join("one.txt")).unwrap();
         let mut gone = viewer.open_clip_file(clip.id, 4, 3);
-        assert!(read_all(&mut gone).unwrap_err().to_string().contains("对方电脑上无法读取"));
+        let err = read_all(&mut gone).unwrap_err().to_string();
+        assert!(err.contains("对方电脑上无法读取") || err.contains("Remote computer error: Cannot read"), "{err}");
         // A clip the host no longer keeps.
         for _ in 0..SHELF_KEEP {
             shelf.offer(vec![src.join("tree/sub/b.txt")]);
         }
-        assert_eq!(viewer.list_clip(clip.id, Duration::from_secs(10)).unwrap_err(), CLIP_GONE);
+        assert_eq!(viewer.list_clip(clip.id, Duration::from_secs(10)).unwrap_err(), clip_gone());
         for d in [src, viewer_dir] {
             let _ = fs::remove_dir_all(d);
         }
@@ -3345,7 +3707,7 @@ mod tests {
         // Without a shelf (an old host would not answer at all).
         let (viewer2, _v, _h, _hh) = pair(to(&src), to(&viewer_dir));
         let r = viewer2.fetch_clip(clip.id).recv_timeout(Duration::from_secs(10)).unwrap();
-        assert_eq!(r.unwrap_err(), "对方电脑不支持复制粘贴文件");
+        assert_eq!(r.unwrap_err(), crate::i18n::tr("对方电脑不支持复制粘贴文件", "Remote computer does not support file copy-paste"));
         for d in [src, viewer_dir] {
             let _ = fs::remove_dir_all(d);
         }
@@ -3542,18 +3904,20 @@ mod tests {
         let t = Duration::from_secs(10);
         // A host that does not let the viewer browse.
         let (viewer, _vrx, _host, _hrx) = pair(to(&src), to(&viewer_dir));
-        assert_eq!(viewer.list_dir("", false, t).unwrap_err(), "对方电脑不支持浏览文件");
+        assert_eq!(viewer.list_dir("", false, t).unwrap_err(), no_browse());
 
         let (viewer, vrx, host, _hrx) = pair(to(&src), to(&viewer_dir));
         host.set_browse(Arc::new(Browse::plain(Vec::new)));
         let gone = src.join("gone");
-        assert!(viewer.list_dir(&gone.to_string_lossy(), false, t).unwrap_err().contains("不存在"));
+        let err = viewer.list_dir(&gone.to_string_lossy(), false, t).unwrap_err();
+        assert!(err.contains("不存在") || err.contains("does not exist"), "{err}");
         viewer.download(vec![gone.to_string_lossy().into_owned()]);
         let n = notice(&vrx);
-        assert!(n.starts_with("无法下载「gone」：「gone」"), "{n}");
+        assert!(n.starts_with("无法下载「gone」：「gone」") || n.starts_with("Cannot download \"gone\": \"gone\""), "{n}");
         let root = if cfg!(windows) { "C:\\" } else { "/" };
         viewer.download(vec![root.into()]);
-        assert!(notice(&vrx).contains("不能下载整个"));
+        let n = notice(&vrx);
+        assert!(n.contains("不能下载整个") || n.contains("Cannot download all of"), "{n}");
         assert!(viewer.0.wants.lock().unwrap().is_empty());
 
         // The system host with nobody signed in.
@@ -3777,7 +4141,7 @@ mod tests {
 
         // Clearing shelf expires the clip cleanly.
         shelf.clear();
-        assert_eq!(host.list_clip(clip.id, Duration::from_secs(10)).unwrap_err(), CLIP_GONE);
+        assert_eq!(host.list_clip(clip.id, Duration::from_secs(10)).unwrap_err(), clip_gone());
 
         viewer.close();
         for d in [src, dst] {
@@ -3805,7 +4169,7 @@ mod tests {
         assert!(host.cancel(Dir::Recv));
         go.send(()).unwrap();
         let err = rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap_err();
-        assert_eq!(err, "已取消");
+        assert_eq!(err, crate::i18n::tr("已取消", "Cancelled"));
         assert!(matches!(end_of(&hrx, Dir::Recv), FileEvent::Cancelled { by_peer: false, .. }));
 
         // Paused ClipStream (read 10 bytes and hold without draining 8 MiB) must not block list_clip.
@@ -3824,8 +4188,8 @@ mod tests {
             }
         }
         assert_eq!(listing(&dst), Vec::<String>::new());
-        assert_eq!(host.list_clip(clip.id, Duration::from_secs(2)).unwrap_err(), "连接已断开");
-        assert_eq!(host.fetch_clip(clip.id).recv_timeout(Duration::from_secs(2)).unwrap().unwrap_err(), "连接已断开");
+        assert_eq!(host.list_clip(clip.id, Duration::from_secs(2)).unwrap_err(), disconnected_msg());
+        assert_eq!(host.fetch_clip(clip.id).recv_timeout(Duration::from_secs(2)).unwrap().unwrap_err(), disconnected_msg());
 
         for d in [src, dst] {
             let _ = fs::remove_dir_all(d);

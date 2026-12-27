@@ -158,30 +158,30 @@ public struct UulanRemoteCombo: Identifiable, Equatable {
 }
 
 public enum UulanRemoteCombos {
-    public static let macCombos: [UulanRemoteCombo] = [
-        UulanRemoteCombo(id: 0, label: "强制退出应用", keys: "⌘⌥Esc", scancodes: [UulanScancode.lWin, UulanScancode.lAlt, UulanScancode.esc]),
-        UulanRemoteCombo(id: 1, label: "Spotlight 搜索", keys: "⌘Space", scancodes: [UulanScancode.lWin, UulanScancode.space]),
-        UulanRemoteCombo(id: 2, label: "切换应用", keys: "⌘Tab", scancodes: [UulanScancode.lWin, UulanScancode.tab]),
-        UulanRemoteCombo(id: 3, label: "调度中心", keys: "⌃↑", scancodes: [UulanScancode.lCtrl, UulanScancode.up]),
-        UulanRemoteCombo(id: 4, label: "截屏 / 录屏", keys: "⌘⇧5", scancodes: [UulanScancode.lWin, UulanScancode.lShift, UulanScancode.key5]),
-        UulanRemoteCombo(id: 5, label: "切换输入法", keys: "⌃Space", scancodes: [UulanScancode.lCtrl, UulanScancode.space]),
-        UulanRemoteCombo(id: 6, label: "关闭窗口", keys: "⌘W", scancodes: [UulanScancode.lWin, UulanScancode.w]),
-        UulanRemoteCombo(id: 7, label: "退出应用", keys: "⌘Q", scancodes: [UulanScancode.lWin, UulanScancode.q]),
-        UulanRemoteCombo(id: 8, label: "锁定屏幕", keys: "⌃⌘Q", scancodes: [UulanScancode.lCtrl, UulanScancode.lWin, UulanScancode.q]),
-    ]
+    public static var macCombos: [UulanRemoteCombo] { [
+        UulanRemoteCombo(id: 0, label: UulanL10n.tr("强制退出应用", "Force Quit"), keys: "⌘⌥Esc", scancodes: [UulanScancode.lWin, UulanScancode.lAlt, UulanScancode.esc]),
+        UulanRemoteCombo(id: 1, label: UulanL10n.tr("Spotlight 搜索", "Spotlight"), keys: "⌘Space", scancodes: [UulanScancode.lWin, UulanScancode.space]),
+        UulanRemoteCombo(id: 2, label: UulanL10n.tr("切换应用", "Switch App"), keys: "⌘Tab", scancodes: [UulanScancode.lWin, UulanScancode.tab]),
+        UulanRemoteCombo(id: 3, label: UulanL10n.tr("调度中心", "Mission Control"), keys: "⌃↑", scancodes: [UulanScancode.lCtrl, UulanScancode.up]),
+        UulanRemoteCombo(id: 4, label: UulanL10n.tr("截屏 / 录屏", "Screenshot"), keys: "⌘⇧5", scancodes: [UulanScancode.lWin, UulanScancode.lShift, UulanScancode.key5]),
+        UulanRemoteCombo(id: 5, label: UulanL10n.tr("切换输入法", "Switch Input"), keys: "⌃Space", scancodes: [UulanScancode.lCtrl, UulanScancode.space]),
+        UulanRemoteCombo(id: 6, label: UulanL10n.tr("关闭窗口", "Close Window"), keys: "⌘W", scancodes: [UulanScancode.lWin, UulanScancode.w]),
+        UulanRemoteCombo(id: 7, label: UulanL10n.tr("退出应用", "Quit App"), keys: "⌘Q", scancodes: [UulanScancode.lWin, UulanScancode.q]),
+        UulanRemoteCombo(id: 8, label: UulanL10n.tr("锁定屏幕", "Lock Screen"), keys: "⌃⌘Q", scancodes: [UulanScancode.lCtrl, UulanScancode.lWin, UulanScancode.q]),
+    ] }
 
-    public static let windowsCombos: [UulanRemoteCombo] = [
-        UulanRemoteCombo(id: 0, label: "开始菜单", keys: "Win", scancodes: [UulanScancode.lWin]),
-        UulanRemoteCombo(id: 1, label: "切换窗口", keys: "Alt+Tab", scancodes: [UulanScancode.lAlt, UulanScancode.tab]),
-        UulanRemoteCombo(id: 2, label: "任务视图", keys: "Win+Tab", scancodes: [UulanScancode.lWin, UulanScancode.tab]),
-        UulanRemoteCombo(id: 3, label: "显示桌面", keys: "Win+D", scancodes: [UulanScancode.lWin, UulanScancode.d]),
-        UulanRemoteCombo(id: 4, label: "任务管理器", keys: "Ctrl+Shift+Esc", scancodes: [UulanScancode.lCtrl, UulanScancode.lShift, UulanScancode.esc]),
-        UulanRemoteCombo(id: 5, label: "文件资源管理器", keys: "Win+E", scancodes: [UulanScancode.lWin, UulanScancode.e]),
-        UulanRemoteCombo(id: 6, label: "运行", keys: "Win+R", scancodes: [UulanScancode.lWin, UulanScancode.r]),
-        UulanRemoteCombo(id: 7, label: "截图", keys: "Win+Shift+S", scancodes: [UulanScancode.lWin, UulanScancode.lShift, UulanScancode.s]),
-        UulanRemoteCombo(id: 8, label: "关闭窗口", keys: "Alt+F4", scancodes: [UulanScancode.lAlt, UulanScancode.f4]),
-        UulanRemoteCombo(id: 9, label: "切换输入法", keys: "Win+Space", scancodes: [UulanScancode.lWin, UulanScancode.space]),
-    ]
+    public static var windowsCombos: [UulanRemoteCombo] { [
+        UulanRemoteCombo(id: 0, label: UulanL10n.tr("开始菜单", "Start Menu"), keys: "Win", scancodes: [UulanScancode.lWin]),
+        UulanRemoteCombo(id: 1, label: UulanL10n.tr("切换窗口", "Switch Window"), keys: "Alt+Tab", scancodes: [UulanScancode.lAlt, UulanScancode.tab]),
+        UulanRemoteCombo(id: 2, label: UulanL10n.tr("任务视图", "Task View"), keys: "Win+Tab", scancodes: [UulanScancode.lWin, UulanScancode.tab]),
+        UulanRemoteCombo(id: 3, label: UulanL10n.tr("显示桌面", "Show Desktop"), keys: "Win+D", scancodes: [UulanScancode.lWin, UulanScancode.d]),
+        UulanRemoteCombo(id: 4, label: UulanL10n.tr("任务管理器", "Task Manager"), keys: "Ctrl+Shift+Esc", scancodes: [UulanScancode.lCtrl, UulanScancode.lShift, UulanScancode.esc]),
+        UulanRemoteCombo(id: 5, label: UulanL10n.tr("文件资源管理器", "File Explorer"), keys: "Win+E", scancodes: [UulanScancode.lWin, UulanScancode.e]),
+        UulanRemoteCombo(id: 6, label: UulanL10n.tr("运行", "Run"), keys: "Win+R", scancodes: [UulanScancode.lWin, UulanScancode.r]),
+        UulanRemoteCombo(id: 7, label: UulanL10n.tr("截图", "Screenshot"), keys: "Win+Shift+S", scancodes: [UulanScancode.lWin, UulanScancode.lShift, UulanScancode.s]),
+        UulanRemoteCombo(id: 8, label: UulanL10n.tr("关闭窗口", "Close Window"), keys: "Alt+F4", scancodes: [UulanScancode.lAlt, UulanScancode.f4]),
+        UulanRemoteCombo(id: 9, label: UulanL10n.tr("切换输入法", "Switch Input"), keys: "Win+Space", scancodes: [UulanScancode.lWin, UulanScancode.space]),
+    ] }
 
     public static func combos(forHostOS hostOS: UInt8) -> [UulanRemoteCombo] {
         hostOS == P.osWindows ? windowsCombos : macCombos

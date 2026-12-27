@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uulan.app.model.L10n
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.uulan.app.core.ActiveSessionState
@@ -93,7 +94,15 @@ private const val ENTRANCE_MS = 7_000L
 private const val RAIL_OUT_MS = 5_000L
 private const val BACK_AGAIN_MS = 2_000L
 
-private enum class ScreenPage(val title: String) { Place("位置"), Settings("设置"), Picture("画质") }
+private enum class ScreenPage {
+    Place, Settings, Picture;
+    val title: String
+        get() = when (this) {
+            Place -> L10n.tr("位置", "Position")
+            Settings -> L10n.tr("设置", "Settings")
+            Picture -> L10n.tr("画质", "Quality")
+        }
+}
 
 /**
  * This phone as the computer's second screen (副屏): only the picture, all of the time. A tap brings
@@ -157,7 +166,7 @@ fun SecondScreenSession(session: ActiveSessionState, screen: SecondScreenState, 
             else -> {
                 backAt = now
                 keepRailOut()
-                engine.showNotice("再返回一次结束副屏")
+                engine.showNotice(L10n.tr("再返回一次结束副屏", "Press back again to end second screen"))
             }
         }
     }
@@ -273,16 +282,16 @@ fun SecondScreenSession(session: ActiveSessionState, screen: SecondScreenState, 
                 horizontal = !wide,
                 buttons = listOfNotNull(
                     RailButton(
-                        SessionIcons.Touch, if (inputOn) "触控已开" else "触控已关", active = inputOn,
+                        SessionIcons.Touch, if (inputOn) L10n.tr("触控已开", "Touch on") else L10n.tr("触控已关", "Touch off"), active = inputOn,
                         onClick = use { engine.setScreenInput(!inputOn) },
                     ),
                     RailButton(
-                        SessionIcons.Beside, "位置", active = path.firstOrNull() == ScreenPage.Place, onClick = page(ScreenPage.Place),
+                        SessionIcons.Beside, L10n.tr("位置", "Position"), active = path.firstOrNull() == ScreenPage.Place, onClick = page(ScreenPage.Place),
                     ).takeIf { screen.side != 0 },
                     RailButton(
-                        SessionIcons.Sliders, "设置", active = path.firstOrNull() == ScreenPage.Settings, onClick = page(ScreenPage.Settings),
+                        SessionIcons.Sliders, L10n.tr("设置", "Settings"), active = path.firstOrNull() == ScreenPage.Settings, onClick = page(ScreenPage.Settings),
                     ),
-                    RailButton(SessionIcons.Power, "结束", tint = PanelStyle.Danger, onClick = use { engine.disconnect() }),
+                    RailButton(SessionIcons.Power, L10n.tr("结束", "End"), tint = PanelStyle.Danger, onClick = use { engine.disconnect() }),
                 ),
                 // (No other display to swipe to: this phone is one.)
                 info = session.info.copy(displays = emptyList()),
@@ -388,19 +397,25 @@ private fun ScreenPanel(
 private fun SettingsPage(session: ActiveSessionState, screen: SecondScreenState, engine: SessionEngine, onPicture: () -> Unit) {
     val settings = session.settings
     val ready = !session.reconnecting
-    PanelHeading("文字大小")
+    PanelHeading(L10n.tr("文字大小", "Text size"))
     PanelSegments(engine.secondScreenLabels.textSizes.map { Segment(it.first, it.second) }, settings.secondScreenText, ready) {
         if (it != settings.secondScreenText) {
             engine.reconnectWith(
-                newSettings = settings.copy(secondScreenText = it), pendingNotice = "正在调整文字大小…", doneNotice = "已调整文字大小",
+                newSettings = settings.copy(secondScreenText = it),
+                pendingNotice = L10n.tr("正在调整文字大小…", "Adjusting text size…"),
+                doneNotice = L10n.tr("已调整文字大小", "Text size updated"),
             )
         }
     }
     PanelCard {
-        PanelRow("旋转屏幕", goesOn = false, enabled = ready) {
-            engine.reconnectWith(newPortrait = !screen.portrait, pendingNotice = "正在换方向…", doneNotice = "已换方向")
+        PanelRow(L10n.tr("旋转屏幕", "Rotate screen"), goesOn = false, enabled = ready) {
+            engine.reconnectWith(
+                newPortrait = !screen.portrait,
+                pendingNotice = L10n.tr("正在换方向…", "Rotating…"),
+                doneNotice = L10n.tr("已换方向", "Rotated"),
+            )
         }
-        PanelRow(ScreenPage.Picture.title, "${settings.fps}帧", onClick = onPicture)
+        PanelRow(ScreenPage.Picture.title, L10n.tr("${settings.fps}帧", "${settings.fps} fps"), onClick = onPicture)
     }
 }
 
@@ -411,17 +426,17 @@ private fun PicturePage(session: ActiveSessionState, engine: SessionEngine) {
     fun change(next: StreamSettings) {
         if (next != settings) engine.reconnectWith(newSettings = next)
     }
-    PanelHeading("帧率")
-    PanelSegments(FPS_CHOICES.map { Segment(it, "${it}帧") }, settings.fps, ready) { change(settings.copy(fps = it)) }
-    PanelHeading("画质")
+    PanelHeading(L10n.tr("帧率", "Frame rate"))
+    PanelSegments(FPS_CHOICES.map { Segment(it, L10n.tr("${it}帧", "$it fps")) }, settings.fps, ready) { change(settings.copy(fps = it)) }
+    PanelHeading(L10n.tr("画质", "Quality"))
     PanelSegments(
         Quality.entries.filter { it != Quality.Custom || settings.quality == it }.map { Segment(it, it.label) }, settings.quality, ready,
     ) { change(settings.copy(quality = it)) }
-    PanelHeading("编码")
+    PanelHeading(L10n.tr("编码", "Codec"))
     PanelSegments(CodecPref.entries.map { Segment(it, it.label) }, settings.codec, ready) { change(settings.copy(codec = it)) }
     if (engine.state.value.codecSummary?.hevc444Available == true && settings.codec != CodecPref.H264) {
         PanelCard {
-            PanelToggle("4:4:4 清晰文字", settings.chroma444, enabled = ready) { change(settings.copy(chroma444 = !settings.chroma444)) }
+            PanelToggle(L10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text"), settings.chroma444, enabled = ready) { change(settings.copy(chroma444 = !settings.chroma444)) }
         }
     }
     PanelNote(session.stats.formatLine(), Modifier.padding(horizontal = 4.dp))
@@ -448,10 +463,10 @@ private fun PlacePicture(host: String, sides: List<Pair<Int, String>>, current: 
                     }
                 }
                 .clickable(enabled = !here, role = Role.Button) { onPick(code) }
-                .semantics { contentDescription = if (here) "这块屏在$label" else "放到$label" },
+                .semantics { contentDescription = if (here) L10n.tr("这块屏在$label", "This screen is on the $label") else L10n.tr("放到$label", "Place on the $label") },
             contentAlignment = Alignment.Center,
         ) {
-            if (here) Text("这块屏", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (here) Text(L10n.tr("这块屏", "This screen"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     Column(

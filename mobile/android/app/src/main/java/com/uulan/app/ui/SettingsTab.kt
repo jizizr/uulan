@@ -27,8 +27,10 @@ import androidx.compose.ui.unit.sp
 import com.uulan.app.core.MainUiState
 import com.uulan.app.core.SessionEngine
 import com.uulan.app.model.Appearance
+import com.uulan.app.model.AppLanguage
 import com.uulan.app.model.CodecPref
 import com.uulan.app.model.FPS_CHOICES
+import com.uulan.app.model.L10n
 import com.uulan.app.model.Quality
 import com.uulan.app.model.Resolution
 import com.uulan.app.model.ToolbarHiding
@@ -83,10 +85,10 @@ fun SettingsTab(
     ) {
         item(key = "video_quality") {
             SettingsCenteredGroup {
-                SmallTitle(text = "画质与编码")
+                SmallTitle(text = L10n.tr("画质与编码", "Quality & Codec"))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     WindowDropdownPreference(
-                        title = "目标帧率",
+                        title = L10n.tr("目标帧率", "Target frame rate"),
                         items = FPS_CHOICES.map { "$it fps" },
                         selectedIndex = FPS_CHOICES.indexOf(settings.fps).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
@@ -94,8 +96,8 @@ fun SettingsTab(
                         },
                     )
                     WindowDropdownPreference(
-                        title = "画质档位",
-                        summary = "只影响压缩程度（码率），不改变画面大小",
+                        title = L10n.tr("画质档位", "Quality preset"),
+                        summary = L10n.tr("只影响压缩程度（码率），不改变画面大小", "Changes compression (bitrate) only, not resolution"),
                         items = Quality.entries.map { it.label },
                         selectedIndex = Quality.entries.indexOf(settings.quality).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
@@ -113,7 +115,7 @@ fun SettingsTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "自定义码率",
+                                    text = L10n.tr("自定义码率", "Custom bitrate"),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onSurface,
@@ -136,7 +138,7 @@ fun SettingsTab(
                     }
                     val hevcAvailable = uiState.codecSummary?.hevcAvailable != false
                     val codecItems = CodecPref.entries.map { c ->
-                        if (c == CodecPref.Hevc && !hevcAvailable) "${c.label}（本机不支持硬解）" else c.label
+                        if (c == CodecPref.Hevc && !hevcAvailable) L10n.tr("${c.label}（本机不支持硬解）", "${c.label} (no HW decode)") else c.label
                     }
                     val effectiveCodecIdx = if (!hevcAvailable && settings.codec == CodecPref.Hevc) {
                         0
@@ -144,11 +146,17 @@ fun SettingsTab(
                         CodecPref.entries.indexOf(settings.codec).coerceAtLeast(0)
                     }
                     WindowDropdownPreference(
-                        title = "视频编码",
+                        title = L10n.tr("视频编码", "Video codec"),
                         summary = if (hevcAvailable) {
-                            "自动模式优先用 HEVC，对方显卡编 HEVC 更慢时用 H.264"
+                            L10n.tr(
+                                "自动模式优先用 HEVC，对方显卡编 HEVC 更慢时用 H.264",
+                                "Auto prefers HEVC and falls back to H.264 when faster on the host",
+                            )
                         } else {
-                            "当前设备不支持 HEVC 硬件解码，已限制使用 H.264"
+                            L10n.tr(
+                                "当前设备不支持 HEVC 硬件解码，已限制使用 H.264",
+                                "This device lacks HEVC hardware decode; limited to H.264",
+                            )
                         },
                         items = codecItems,
                         selectedIndex = effectiveCodecIdx,
@@ -161,11 +169,11 @@ fun SettingsTab(
                     val hevc444Supported = uiState.codecSummary?.hevc444Available == true
                     val allow444 = hevc444Supported && settings.codec != CodecPref.H264
                     SwitchPreference(
-                        title = "4:4:4 清晰文字（办公/代码）",
+                        title = L10n.tr("4:4:4 清晰文字（办公/代码）", "4:4:4 Clear Text (Office/Code)"),
                         summary = when {
-                            !hevc444Supported -> "当前设备不支持 4:4:4 硬件解码"
-                            settings.codec == CodecPref.H264 -> "仅 H.265 (HEVC) 支持 4:4:4，请切换为自动或 HEVC"
-                            else -> "需要双方硬件编解码支持，不支持时自动回退 4:2:0"
+                            !hevc444Supported -> L10n.tr("当前设备不支持 4:4:4 硬件解码", "This device does not support 4:4:4 HW decode")
+                            settings.codec == CodecPref.H264 -> L10n.tr("仅 H.265 (HEVC) 支持 4:4:4，请切换为自动或 HEVC", "Requires HEVC; switch codec to Auto or HEVC")
+                            else -> L10n.tr("需要双方硬件编解码支持，不支持时自动回退 4:2:0", "Requires HW support on both sides; falls back to 4:2:0")
                         },
                         checked = allow444 && settings.chroma444,
                         enabled = allow444,
@@ -176,8 +184,11 @@ fun SettingsTab(
                         },
                     )
                     WindowDropdownPreference(
-                        title = "传输分辨率上限",
-                        summary = "默认按手机屏幕的大小传，放大时自动更清楚。对方显卡编码太慢、帧率上不去时可以限制",
+                        title = L10n.tr("传输分辨率上限", "Max stream resolution"),
+                        summary = L10n.tr(
+                            "默认按手机屏幕的大小传，放大时自动更清楚。对方显卡编码太慢、帧率上不去时可以限制",
+                            "Streams at device size by default and sharpens when zoomed. Lower if the host encoder struggles",
+                        ),
                         items = Resolution.entries.map { it.label },
                         selectedIndex = Resolution.entries.indexOf(settings.maxResolution).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
@@ -191,35 +202,35 @@ fun SettingsTab(
 
         item(key = "audio_clipboard") {
             SettingsCenteredGroup {
-                SmallTitle(text = "声音与剪贴板")
+                SmallTitle(text = L10n.tr("声音与剪贴板", "Audio & Clipboard"))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
-                        title = "传输系统声音",
-                        summary = "48 kHz 立体声低延迟音频流",
+                        title = L10n.tr("传输系统声音", "Audio"),
+                        summary = L10n.tr("48 kHz 立体声低延迟音频流", "Low-latency 48 kHz stereo audio"),
                         checked = settings.audio,
                         onCheckedChange = { on ->
                             engine.updateSettings { it.copy(audio = on) }
                         },
                     )
                     SwitchPreference(
-                        title = "剪贴板同步",
-                        summary = "文本双向同步，支持文件剪贴板收发",
+                        title = L10n.tr("剪贴板同步", "Clipboard sync"),
+                        summary = L10n.tr("文本双向同步，支持文件剪贴板收发", "Two-way text and file clipboard sync"),
                         checked = settings.clipboard,
                         onCheckedChange = { on ->
                             engine.updateSettings { it.copy(clipboard = on) }
                         },
                     )
                     SwitchPreference(
-                        title = "光标画进视频",
-                        summary = "关闭时本地叠加绘制远程光标以获得最低延迟",
+                        title = L10n.tr("光标画进视频", "Render cursor in video"),
+                        summary = L10n.tr("关闭时本地叠加绘制远程光标以获得最低延迟", "Off draws the cursor locally for lowest latency"),
                         checked = settings.cursorInVideo,
                         onCheckedChange = { on ->
                             engine.updateSettings { it.copy(cursorInVideo = on) }
                         },
                     )
                     SwitchPreference(
-                        title = "Ctrl 与 Command 互换",
-                        summary = "外接键盘控制不同系统主机时自动映射快捷键",
+                        title = L10n.tr("Ctrl 与 Command 互换", "Swap Ctrl and Command"),
+                        summary = L10n.tr("外接键盘控制不同系统主机时自动映射快捷键", "Maps shortcuts when controlling a different OS"),
                         checked = settings.swapCtrlCmd,
                         onCheckedChange = { on ->
                             engine.updateSettings { it.copy(swapCtrlCmd = on) }
@@ -232,10 +243,10 @@ fun SettingsTab(
 
         item(key = "touch_control") {
             SettingsCenteredGroup {
-                SmallTitle(text = "触控与操控")
+                SmallTitle(text = L10n.tr("触控与操控", "Touch & Controls"))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     WindowDropdownPreference(
-                        title = "默认操控模式",
+                        title = L10n.tr("默认操控模式", "Default touch mode"),
                         summary = mobile.touchMode.note,
                         items = TouchMode.entries.map { it.label },
                         selectedIndex = TouchMode.entries.indexOf(mobile.touchMode).coerceAtLeast(0),
@@ -253,7 +264,7 @@ fun SettingsTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "指针速度",
+                                text = L10n.tr("指针速度", "Pointer speed"),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MiuixTheme.colorScheme.onSurface,
@@ -275,16 +286,16 @@ fun SettingsTab(
                         )
                     }
                     SwitchPreference(
-                        title = "显示鼠标按键",
-                        summary = "鼠标指针模式下，在画面上显示左键、右键、中键和滚轮",
+                        title = L10n.tr("显示鼠标按键", "Show mouse buttons"),
+                        summary = L10n.tr("鼠标指针模式下，在画面上显示左键、右键、中键和滚轮", "Shows left/right/middle buttons and wheel in Trackpad mode"),
                         checked = mobile.showMouseButtons,
                         onCheckedChange = { on ->
                             engine.updateMobilePrefs { it.copy(showMouseButtons = on) }
                         },
                     )
                     WindowDropdownPreference(
-                        title = "自动隐藏工具栏",
-                        summary = "收起后屏幕边上留一个小标签，点它就回来",
+                        title = L10n.tr("自动隐藏工具栏", "Auto-hide toolbar"),
+                        summary = L10n.tr("收起后屏幕边上留一个小标签，点它就回来", "Leaves a small edge tab to bring it back"),
                         items = ToolbarHiding.entries.map { it.label },
                         selectedIndex = ToolbarHiding.entries.indexOf(mobile.toolbarHiding).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
@@ -292,24 +303,24 @@ fun SettingsTab(
                         },
                     )
                     SwitchPreference(
-                        title = "自然滚轮方向",
-                        summary = "双指滑动方向与手机列表滚动方向一致",
+                        title = L10n.tr("自然滚轮方向", "Natural scrolling"),
+                        summary = L10n.tr("双指滑动方向与手机列表滚动方向一致", "Matches list scrolling direction with two fingers"),
                         checked = mobile.naturalScroll,
                         onCheckedChange = { on ->
                             engine.updateMobilePrefs { it.copy(naturalScroll = on) }
                         },
                     )
                     SwitchPreference(
-                        title = "触觉反馈",
-                        summary = "长按右键或拖拽触发轻微震动反馈",
+                        title = L10n.tr("触觉反馈", "Haptics"),
+                        summary = L10n.tr("长按右键或拖拽触发轻微震动反馈", "Subtle vibration on right-click or drag"),
                         checked = mobile.hapticFeedback,
                         onCheckedChange = { on ->
                             engine.updateMobilePrefs { it.copy(hapticFeedback = on) }
                         },
                     )
                     SwitchPreference(
-                        title = "会话期间屏幕常亮",
-                        summary = "防止远程桌面查看期间自动熄屏断流",
+                        title = L10n.tr("会话期间屏幕常亮", "Keep screen awake"),
+                        summary = L10n.tr("防止远程桌面查看期间自动熄屏断流", "Prevents screen timeout during sessions"),
                         checked = mobile.keepScreenOn,
                         onCheckedChange = { on ->
                             engine.updateMobilePrefs { it.copy(keepScreenOn = on) }
@@ -322,29 +333,38 @@ fun SettingsTab(
 
         item(key = "appearance_section") {
             SettingsCenteredGroup {
-                SmallTitle(text = "外观与界面")
+                SmallTitle(text = L10n.tr("外观与界面", "Appearance"))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     WindowDropdownPreference(
-                        title = "主题外观",
+                        title = L10n.tr("主题外观", "Theme"),
                         items = Appearance.entries.map { it.label },
                         selectedIndex = Appearance.entries.indexOf(appearance).coerceAtLeast(0),
                         onSelectedIndexChange = { idx ->
                             engine.updateUiConfig { it.copy(appearance = Appearance.entries[idx]) }
                         },
                     )
+                    val language = uiState.config.ui.language
+                    WindowDropdownPreference(
+                        title = L10n.tr("语言 / Language", "Language"),
+                        items = AppLanguage.entries.map { it.label },
+                        selectedIndex = AppLanguage.entries.indexOf(language).coerceAtLeast(0),
+                        onSelectedIndexChange = { idx ->
+                            engine.updateUiConfig { it.copy(language = AppLanguage.entries[idx]) }
+                        },
+                    )
                     SwitchPreference(
-                        title = "会话中显示统计浮窗",
+                        title = L10n.tr("会话中显示统计浮窗", "Show stats during session"),
                         checked = settings.showStats,
                         onCheckedChange = { on ->
                             engine.updateSettings { it.copy(showStats = on) }
                         },
                     )
                     BasicComponent(
-                        title = "隐私屏图片",
+                        title = L10n.tr("隐私屏图片", "Privacy screen image"),
                         summary = if (uiState.hasPrivacyImage) {
-                            "已设置自定义图片，开启隐私屏时将在对方电脑显示（点此更换）"
+                            L10n.tr("已设置自定义图片，开启隐私屏时将在对方电脑显示（点此更换）", "Custom image set; shown when Privacy Screen is on (tap to change)")
                         } else {
-                            "默认黑屏，开启隐私屏时在对方电脑显示（点此选图）"
+                            L10n.tr("默认黑屏，开启隐私屏时在对方电脑显示（点此选图）", "Black by default; tap to choose an image")
                         },
                         onClick = {
                             engine.clearPrivacyImageMessage()
@@ -353,7 +373,7 @@ fun SettingsTab(
                     )
                     if (uiState.hasPrivacyImage) {
                         BasicComponent(
-                            title = "恢复隐私屏黑屏",
+                            title = L10n.tr("恢复隐私屏黑屏", "Reset privacy screen to black"),
                             onClick = { engine.clearPrivacyImage() },
                         )
                     }

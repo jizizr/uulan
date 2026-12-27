@@ -39,6 +39,7 @@ fn main() {
         }),
         host: Some(Arc::new(FakeHost)),
         session_command: None,
+        set_language: None,
         diagnostics: Arc::new(uulan_ui::Diagnostics::default),
     };
     let mut cfg = Config::default();

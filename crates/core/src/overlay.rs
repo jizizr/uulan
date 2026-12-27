@@ -74,23 +74,24 @@ pub struct StatsView {
 impl StatsView {
     /// Name and value of each line.
     pub fn rows(&self) -> Vec<(&'static str, String)> {
+        let tr = crate::i18n::tr;
         let short = |v: f64| if v < 10.0 { format!("{v:.1}") } else { format!("{v:.0}") };
         let (h, m, s) = (self.elapsed_s / 3600, self.elapsed_s / 60 % 60, self.elapsed_s % 60);
         let mut rows = vec![
-            ("时长", format!("{h:02}:{m:02}:{s:02}")),
-            ("画面", format!("{}×{}", self.width, self.height)),
-            ("编码", self.codec.clone()),
-            ("帧率", match self.target_fps {
+            (tr("时长", "Time"), format!("{h:02}:{m:02}:{s:02}")),
+            (tr("画面", "Video"), format!("{}×{}", self.width, self.height)),
+            (tr("编码", "Codec"), self.codec.clone()),
+            (tr("帧率", "FPS"), match self.target_fps {
                 Some(t) => format!("{}/{t} fps", self.fps),
                 None => format!("{} fps", self.fps),
             }),
-            ("码率", format!("{} Mbit/s", short(self.mbps))),
+            (tr("码率", "Bitrate"), format!("{} Mbit/s", short(self.mbps))),
         ];
         if let Some(ms) = self.latency_ms {
-            rows.push(("延迟", format!("{ms:.0} ms")));
+            rows.push((tr("延迟", "Latency"), format!("{ms:.0} ms")));
         }
-        rows.push(("网络", format!("{} ms", short(self.rtt_ms))));
-        rows.push(("丢包", format!("{:.1}%", self.loss)));
+        rows.push((tr("网络", "Network"), format!("{} ms", short(self.rtt_ms))));
+        rows.push((tr("丢包", "Loss"), format!("{:.1}%", self.loss)));
         rows
     }
 }
@@ -136,11 +137,24 @@ mod tests {
             loss: 0.04,
         };
         let text = |v: &StatsView| v.rows().iter().map(|(k, x)| format!("{k} {x}")).collect::<Vec<_>>();
-        assert_eq!(
-            text(&v),
-            ["时长 01:02:05", "画面 2560×1440", "编码 HEVC 局部更新", "帧率 118 fps", "码率 8.2 Mbit/s", "延迟 11 ms", "网络 0.6 ms", "丢包 0.0%"]
-        );
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(
+                text(&v),
+                ["时长 01:02:05", "画面 2560×1440", "编码 HEVC 局部更新", "帧率 118 fps", "码率 8.2 Mbit/s", "延迟 11 ms", "网络 0.6 ms", "丢包 0.0%"]
+            );
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(
+                text(&v),
+                ["Time 01:02:05", "Video 2560×1440", "Codec HEVC 局部更新", "FPS 118 fps", "Bitrate 8.2 Mbit/s", "Latency 11 ms", "Network 0.6 ms", "Loss 0.0%"]
+            );
+        });
         (v.target_fps, v.latency_ms) = (Some(60), None);
-        assert_eq!(text(&v)[3..6], ["帧率 118/60 fps", "码率 8.2 Mbit/s", "网络 0.6 ms"]);
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(text(&v)[3..6], ["帧率 118/60 fps", "码率 8.2 Mbit/s", "网络 0.6 ms"]);
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(text(&v)[3..6], ["FPS 118/60 fps", "Bitrate 8.2 Mbit/s", "Network 0.6 ms"]);
+        });
     }
 }

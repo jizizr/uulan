@@ -41,11 +41,12 @@ impl Side {
     }
 
     pub fn label(self) -> &'static str {
+        let tr = crate::i18n::tr;
         match self {
-            Side::Right => "右边",
-            Side::Left => "左边",
-            Side::Above => "上面",
-            Side::Below => "下面",
+            Side::Right => tr("右边", "Right"),
+            Side::Left => tr("左边", "Left"),
+            Side::Above => tr("上面", "Above"),
+            Side::Below => tr("下面", "Below"),
         }
     }
 
@@ -74,10 +75,11 @@ impl TextSize {
     pub const ALL: [TextSize; 3] = [TextSize::Small, TextSize::Normal, TextSize::Large];
 
     pub fn label(self) -> &'static str {
+        let tr = crate::i18n::tr;
         match self {
-            TextSize::Large => "大",
-            TextSize::Normal => "标准",
-            TextSize::Small => "小",
+            TextSize::Large => tr("大", "Large"),
+            TextSize::Normal => tr("标准", "Normal"),
+            TextSize::Small => tr("小", "Small"),
         }
     }
 }
@@ -329,23 +331,35 @@ impl Places {
 /// A name in a sentence that may have none.
 pub fn device_name(name: &str) -> String {
     match name.trim() {
-        "" => "另一台设备".into(),
+        "" => crate::i18n::tr("另一台设备", "Another device").into(),
         n => n.into(),
     }
 }
 
 /// On the main computer: what is its second screen.
 pub fn shown_text(s: &Shown) -> String {
-    format!("{} 正在当副屏", device_name(&s.name))
+    let name = device_name(&s.name);
+    if crate::i18n::is_en() {
+        format!("{name} is acting as second screen")
+    } else {
+        format!("{name} 正在当副屏")
+    }
 }
 
 /// What a device can be for a computer: the person picks one on the device in their hand.
-pub const CONTROL_LABEL: &str = "远程控制";
-pub const SCREEN_LABEL: &str = "当副屏";
+pub fn control_label() -> &'static str {
+    crate::i18n::tr("远程控制", "Remote Control")
+}
+
+pub fn screen_label() -> &'static str {
+    crate::i18n::tr("当副屏", "Second Screen")
+}
 
 fn quoted(host: &str) -> String {
     if host.trim().is_empty() {
-        "主电脑".into()
+        crate::i18n::tr("主电脑", "the main computer").into()
+    } else if crate::i18n::is_en() {
+        format!("\"{}\"", host.trim())
     } else {
         format!("「{}」", host.trim())
     }
@@ -356,27 +370,36 @@ fn quoted(host: &str) -> String {
 /// display of its own, there is nowhere to come from.
 pub fn enter(host: &str, side: Option<Side>) -> String {
     match side {
-        Some(_) => "鼠标从这里进来".into(),
+        Some(_) => crate::i18n::tr("鼠标从这里进来", "Pointer enters from here").into(),
+        None if crate::i18n::is_en() => format!("{} has no display attached; this is its only screen", quoted(host)),
         None => format!("{}没接显示器，这是它唯一的屏幕", quoted(host)),
     }
 }
 
 /// Someone clicked or typed here while input here is off.
 pub fn hands_off(host: &str) -> String {
-    format!("请用{}的键盘鼠标", quoted(host))
+    if crate::i18n::is_en() {
+        format!("Use the keyboard and mouse on {}", quoted(host))
+    } else {
+        format!("请用{}的键盘鼠标", quoted(host))
+    }
 }
 
 /// Input here was turned on or off.
 pub fn input_note(host: &str, on: bool) -> String {
     match on {
-        true => "可以在这里操作了".into(),
+        true => crate::i18n::tr("可以在这里操作了", "Input enabled here").into(),
         false => hands_off(host),
     }
 }
 
 /// The other computer's uulan is from before second screens.
 pub fn host_too_old(host: &str) -> String {
-    format!("{}上的 uulan 版本较旧，更新后才能接副屏", quoted(host))
+    if crate::i18n::is_en() {
+        format!("uulan on {} is outdated; update it to use second screen", quoted(host))
+    } else {
+        format!("{}上的 uulan 版本较旧，更新后才能接副屏", quoted(host))
+    }
 }
 
 #[cfg(test)]
@@ -491,10 +514,18 @@ mod tests {
 
     #[test]
     fn words_name_the_computer_where_it_matters() {
-        assert_eq!(hands_off("书房 PC"), "请用「书房 PC」的键盘鼠标");
-        assert_eq!(hands_off(" "), "请用主电脑的键盘鼠标");
-        assert!(!enter("书房 PC", Some(Side::Left)).contains("书房"), "the arrow is at the edge");
-        assert!(enter("书房 PC", None).contains("「书房 PC」"));
+        crate::i18n::with_lang(crate::i18n::Lang::Zh, || {
+            assert_eq!(hands_off("书房 PC"), "请用「书房 PC」的键盘鼠标");
+            assert_eq!(hands_off(" "), "请用主电脑的键盘鼠标");
+            assert!(!enter("书房 PC", Some(Side::Left)).contains("书房"), "the arrow is at the edge");
+            assert!(enter("书房 PC", None).contains("「书房 PC」"));
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(hands_off("Study PC"), "Use the keyboard and mouse on \"Study PC\"");
+            assert_eq!(hands_off(" "), "Use the keyboard and mouse on the main computer");
+            assert!(!enter("Study PC", Some(Side::Left)).contains("Study"));
+            assert!(enter("Study PC", None).contains("\"Study PC\""));
+        });
         for s in Side::ALL {
             assert_eq!(s.enters().enters(), s);
         }

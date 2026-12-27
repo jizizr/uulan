@@ -26,7 +26,12 @@ final class VirtualScreen {
         var device: Device?
 
         /// What System Settings calls it.
-        var name: String { device.map { "\($0.name.isEmpty ? "uulan" : $0.name) 副屏" } ?? "uulan 虚拟屏幕" }
+        var name: String {
+            device.map {
+                let d = $0.name.isEmpty ? "uulan" : $0.name
+                return UulanL10n.tr("\(d) 副屏", "\(d) Second Screen")
+            } ?? UulanL10n.tr("uulan 虚拟屏幕", "uulan Virtual Display")
+        }
 
         var logicalWidth: Int { hiDPI ? pixelWidth / 2 : pixelWidth }
         var logicalHeight: Int { hiDPI ? pixelHeight / 2 : pixelHeight }

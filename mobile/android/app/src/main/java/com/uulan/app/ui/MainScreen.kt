@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uulan.app.core.MainUiState
 import com.uulan.app.core.SessionEngine
+import com.uulan.app.model.L10n
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -58,7 +59,7 @@ fun MainScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showManualDialog by rememberSaveable { mutableStateOf(false) }
 
-    val titles = listOf("设备", "设置", "关于")
+    val titles = listOf(L10n.tr("设备", "Devices"), L10n.tr("设置", "Settings"), L10n.tr("关于", "About"))
     val scrollBehavior = MiuixScrollBehavior()
 
     val navIcons = listOf(
@@ -79,14 +80,14 @@ fun MainScreen(
                             IconButton(onClick = { engine.refreshDiscovery() }) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
-                                    contentDescription = "刷新局域网设备",
+                                    contentDescription = L10n.tr("刷新局域网设备", "Refresh LAN devices"),
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
                             IconButton(onClick = { showManualDialog = true }) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
-                                    contentDescription = "手动输入 IP",
+                                    contentDescription = L10n.tr("手动输入 IP", "Enter IP manually"),
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
@@ -155,14 +156,14 @@ fun MainScreen(
                     ) {
                         InfiniteProgressIndicator()
                         Text(
-                            text = "正在连接…",
+                            text = L10n.tr("正在连接…", "Connecting…"),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
                         Spacer(Modifier.height(2.dp))
                         TextButton(
-                            text = "取消",
+                            text = L10n.tr("取消", "Cancel"),
                             colors = ButtonDefaults.textButtonColors(),
                             onClick = { engine.cancelConnecting() },
                         )

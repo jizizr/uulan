@@ -92,7 +92,7 @@ struct SecondScreenView: View {
                 try? await Task.sleep(nanoseconds: 700_000_000)
             } while !Task.isCancelled && viewModel.isReconnecting
             if !Task.isCancelled {
-                viewModel.changeSecondScreen(pending: "正在换方向…", done: "已换方向") { $0.portrait = portrait }
+                viewModel.changeSecondScreen(pending: UulanL10n.tr("正在换方向…", "Rotating…"), done: UulanL10n.tr("已换方向", "Rotated")) { $0.portrait = portrait }
             }
         }
     }
@@ -206,14 +206,14 @@ struct SecondScreenView: View {
             }
         }
         return layout {
-            button("hand.tap", viewModel.inputOn ? "触控已开" : "触控已关", active: viewModel.inputOn) {
+            button("hand.tap", viewModel.inputOn ? UulanL10n.tr("触控已开", "Touch on") : UulanL10n.tr("触控已关", "Touch off"), active: viewModel.inputOn) {
                 viewModel.setInput(!viewModel.inputOn)
             }
             if (viewModel.place?.side ?? 0) != 0 {
-                button("rectangle.split.2x1", "位置", active: path.first == .place) { toggle(.place) }
+                button("rectangle.split.2x1", UulanL10n.tr("位置", "Position"), active: path.first == .place) { toggle(.place) }
             }
-            button("slider.horizontal.3", "设置", active: path.first == .settings) { toggle(.settings) }
-            button("power", "结束", tint: PanelStyle.danger) { viewModel.disconnect() }
+            button("slider.horizontal.3", UulanL10n.tr("设置", "Settings"), active: path.first == .settings) { toggle(.settings) }
+            button("power", UulanL10n.tr("结束", "End"), tint: PanelStyle.danger) { viewModel.disconnect() }
         }
         .contentShape(Rectangle())
     }
@@ -278,40 +278,40 @@ struct SecondScreenView: View {
     @ViewBuilder private var settings: some View {
         let ready = !viewModel.isReconnecting
         let use = viewModel.secondScreen
-        PanelHeading(text: "文字大小")
+        PanelHeading(text: UulanL10n.tr("文字大小", "Text size"))
         PanelSegments(
             options: MobileBridge.secondScreenLabels.textSizes.map { .init(value: $0.id, title: $0.label) },
             selection: use?.text ?? "normal",
             enabled: ready
         ) { id in
-            viewModel.changeSecondScreen(pending: "正在调整文字大小…", done: "已调整文字大小") { $0.text = id }
+            viewModel.changeSecondScreen(pending: UulanL10n.tr("正在调整文字大小…", "Adjusting text size…"), done: UulanL10n.tr("已调整文字大小", "Text size updated")) { $0.text = id }
         }
         PanelCard {
             if ScreenOrientation.canRotate {
-                PanelRow(title: "旋转屏幕", goesOn: false, enabled: ready) {
-                    viewModel.changeSecondScreen(pending: "正在换方向…", done: "已换方向") { $0.portrait.toggle() }
+                PanelRow(title: UulanL10n.tr("旋转屏幕", "Rotate screen"), goesOn: false, enabled: ready) {
+                    viewModel.changeSecondScreen(pending: UulanL10n.tr("正在换方向…", "Rotating…"), done: UulanL10n.tr("已换方向", "Rotated")) { $0.portrait.toggle() }
                 }
             }
-            PanelRow(title: ScreenPage.quality.title, value: "\(viewModel.settings.fps)帧") { go(.quality) }
+            PanelRow(title: ScreenPage.quality.title, value: UulanL10n.tr("\(viewModel.settings.fps)帧", "\(viewModel.settings.fps) fps")) { go(.quality) }
         }
     }
 
     @ViewBuilder private var quality: some View {
         let s = viewModel.settings
         let ready = !viewModel.isReconnecting
-        PanelHeading(text: "帧率")
+        PanelHeading(text: UulanL10n.tr("帧率", "Frame rate"))
         PanelSegments(
-            options: UulanConnectionSettings.fpsChoices.map { .init(value: $0, title: "\($0)帧") },
+            options: UulanConnectionSettings.fpsChoices.map { .init(value: $0, title: UulanL10n.tr("\($0)帧", "\($0) fps")) },
             selection: s.fps,
             enabled: ready
         ) { f in change { $0.fps = f } }
-        PanelHeading(text: "画质")
+        PanelHeading(text: UulanL10n.tr("画质", "Quality"))
         PanelSegments(
             options: UulanQuality.allCases.filter { $0 != .custom || s.quality == .custom }.map { .init(value: $0, title: $0.label) },
             selection: s.quality,
             enabled: ready
         ) { q in change { $0.quality = q } }
-        PanelHeading(text: "编码")
+        PanelHeading(text: UulanL10n.tr("编码", "Codec"))
         PanelSegments(
             options: UulanCodecPref.allCases.filter { $0 != .hevc || hevcDecodeSupported() }.map { .init(value: $0, title: $0.label) },
             selection: s.codec,
@@ -319,7 +319,7 @@ struct SecondScreenView: View {
         ) { c in change { $0.codec = c } }
         if hevc444Supported() && s.codec != .h264 {
             PanelCard {
-                PanelToggle(title: "4:4:4 清晰文字", enabled: ready, isOn: s.chroma444) { change { $0.chroma444.toggle() } }
+                PanelToggle(title: UulanL10n.tr("4:4:4 清晰文字", "4:4:4 Clear Text"), enabled: ready, isOn: s.chroma444) { change { $0.chroma444.toggle() } }
             }
         }
         PanelNote(text: viewModel.statsText)
@@ -338,9 +338,9 @@ private enum ScreenPage: Hashable {
 
     var title: String {
         switch self {
-        case .place: return "位置"
-        case .settings: return "设置"
-        case .quality: return "画质"
+        case .place: return UulanL10n.tr("位置", "Position")
+        case .settings: return UulanL10n.tr("设置", "Settings")
+        case .quality: return UulanL10n.tr("画质", "Quality")
         }
     }
 }
@@ -432,7 +432,7 @@ private struct PlacePicture: View {
         let label = sides.first { $0.code == code }?.label ?? ""
         let shape = RoundedRectangle(cornerRadius: 8)
         return Button { onPick(code) } label: {
-            Text(here ? "这块屏" : "")
+            Text(here ? UulanL10n.tr("这块屏", "This screen") : "")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 80, height: 52)
@@ -446,7 +446,7 @@ private struct PlacePicture: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!here)
-        .accessibilityLabel(here ? "这块屏在\(label)" : "放到\(label)")
+        .accessibilityLabel(here ? UulanL10n.tr("这块屏在\(label)", "This screen is on the \(label)") : UulanL10n.tr("放到\(label)", "Place on the \(label)"))
         .accessibilityAddTraits(here ? .isSelected : [])
     }
 }

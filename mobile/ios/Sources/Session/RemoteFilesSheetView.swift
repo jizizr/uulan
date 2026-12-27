@@ -8,9 +8,9 @@ private enum RemoteFileSortKey: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .name: return "名称"
-        case .modified: return "修改日期"
-        case .size: return "大小"
+        case .name: return UulanL10n.tr("名称", "Name")
+        case .modified: return UulanL10n.tr("修改日期", "Modified")
+        case .size: return UulanL10n.tr("大小", "Size")
         }
     }
 }
@@ -20,7 +20,7 @@ struct RemoteFilesSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var currentDir: String = ""
-    @State private var pathInput: String = "对方电脑"
+    @State private var pathInput: String = UulanL10n.tr("对方电脑", "Remote PC")
     @State private var parentDir: String?
     @State private var entries: [RemoteFileEntry] = []
     @State private var selectedPaths: Set<String> = []
@@ -32,7 +32,7 @@ struct RemoteFilesSheetView: View {
     @State private var sortAscending = true
     @State private var showHidden = false
 
-    private static let topDisplayName = "对方电脑"
+    private static var topDisplayName: String { UulanL10n.tr("对方电脑", "Remote PC") }
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy/MM/dd HH:mm"
@@ -48,15 +48,15 @@ struct RemoteFilesSheetView: View {
                 Divider()
                 bottomBar
             }
-            .navigationTitle("从「\(viewModel.info.hostName)」下载")
+            .navigationTitle(UulanL10n.tr("从「\(viewModel.info.hostName)」下载", "Download from \"\(viewModel.info.hostName)\""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
+                    Button(UulanL10n.tr("关闭", "Close")) { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Toggle("显示隐藏文件", isOn: Binding(
+                        Toggle(UulanL10n.tr("显示隐藏文件", "Show hidden files"), isOn: Binding(
                             get: { showHidden },
                             set: { next in
                                 showHidden = next
@@ -76,7 +76,7 @@ struct RemoteFilesSheetView: View {
                             } label: {
                                 if sortKey == key {
                                     Label(
-                                        "\(key.label) (\(sortAscending ? "升序" : "降序"))",
+                                        "\(key.label) (\(sortAscending ? UulanL10n.tr("升序", "Asc") : UulanL10n.tr("降序", "Desc")))",
                                         systemImage: "checkmark"
                                     )
                                 } else {
@@ -129,7 +129,7 @@ struct RemoteFilesSheetView: View {
                 .onSubmit {
                     let trimmed = pathInput.trimmingCharacters(in: .whitespacesAndNewlines)
                         .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-                    loadDirectory(trimmed == Self.topDisplayName ? "" : trimmed)
+                    loadDirectory(trimmed == Self.topDisplayName || trimmed == "对方电脑" || trimmed == "Remote PC" ? "" : trimmed)
                 }
         }
         .padding(.horizontal, 12)
@@ -141,7 +141,7 @@ struct RemoteFilesSheetView: View {
         if loading && entries.isEmpty {
             VStack(spacing: 12) {
                 ProgressView()
-                Text("正在读取…")
+                Text(UulanL10n.tr("正在读取…", "Loading…"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -151,7 +151,7 @@ struct RemoteFilesSheetView: View {
                 Image(systemName: "folder")
                     .font(.largeTitle)
                     .foregroundStyle(.secondary)
-                Text(errorMessage ?? "此文件夹为空")
+                Text(errorMessage ?? UulanL10n.tr("此文件夹为空", "Empty folder"))
                     .font(.subheadline)
                     .foregroundStyle(errorMessage == nil ? Color.secondary : Color.red)
             }
@@ -236,7 +236,7 @@ struct RemoteFilesSheetView: View {
 
             Spacer()
 
-            Button("下载到本机") {
+            Button(UulanL10n.tr("下载到本机", "Download")) {
                 downloadSelected()
             }
             .buttonStyle(.borderedProminent)
@@ -255,18 +255,24 @@ struct RemoteFilesSheetView: View {
     }
 
     private var statusText: String {
-        if loading { return "正在读取…" }
+        if loading { return UulanL10n.tr("正在读取…", "Loading…") }
         if let errorMessage { return errorMessage }
         let picked = pickedEntries
         if picked.isEmpty {
-            return "\(entries.count) 项"
+            return UulanL10n.tr("\(entries.count) 项", "\(entries.count) items")
         }
         if picked.allSatisfy({ !$0.isFolder }) {
             let bytes = picked.reduce(UInt64(0)) { $0 + $1.size }
             let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-            return "\(entries.count) 项，已选 \(picked.count) 项（\(sizeStr)）"
+            return UulanL10n.tr(
+                "\(entries.count) 项，已选 \(picked.count) 项（\(sizeStr)）",
+                "\(entries.count) items, \(picked.count) selected (\(sizeStr))"
+            )
         }
-        return "\(entries.count) 项，已选 \(picked.count) 项"
+        return UulanL10n.tr(
+            "\(entries.count) 项，已选 \(picked.count) 项",
+            "\(entries.count) items, \(picked.count) selected"
+        )
     }
 
     private func toggleSelection(_ entry: RemoteFileEntry) {
@@ -334,7 +340,7 @@ struct RemoteFilesSheetView: View {
                 } else if !listedOnce && !path.isEmpty {
                     loadDirectory("")
                 } else {
-                    errorMessage = listing?.error ?? "对方电脑没有回应"
+                    errorMessage = listing?.error ?? UulanL10n.tr("对方电脑没有回应", "Remote did not respond")
                 }
             }
         }
@@ -345,11 +351,13 @@ struct RemoteFilesSheetView: View {
         guard let first = picked.first else { return }
         let ok = MobileBridge.downloadFiles(viewerId: viewModel.viewerId, paths: picked.map(\.path))
         guard ok else {
-            errorMessage = "文件传输连接已断开，请关闭后再试"
+            errorMessage = UulanL10n.tr("文件传输连接已断开，请关闭后再试", "File transfer disconnected. Close and try again.")
             return
         }
-        let label = picked.count == 1 ? "「\(first.name)」" : "「\(first.name)」等 \(picked.count) 项"
-        viewModel.showToast("正在请对方发送\(label)…")
+        let label = picked.count == 1
+            ? UulanL10n.tr("「\(first.name)」", "\"\(first.name)\"")
+            : UulanL10n.tr("「\(first.name)」等 \(picked.count) 项", "\"\(first.name)\" and \(picked.count - 1) more")
+        viewModel.showToast(UulanL10n.tr("正在请对方发送\(label)…", "Requesting \(label) from remote…"))
         dismiss()
     }
 }

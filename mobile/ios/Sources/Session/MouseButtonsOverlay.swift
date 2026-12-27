@@ -96,9 +96,9 @@ struct MouseGlyph: View {
 
         var label: String {
             switch self {
-            case .left: return "鼠标左键"
-            case .right: return "鼠标右键"
-            case .middle: return "鼠标中键"
+            case .left: return UulanL10n.tr("鼠标左键", "Left click")
+            case .right: return UulanL10n.tr("鼠标右键", "Right click")
+            case .middle: return UulanL10n.tr("鼠标中键", "Middle click")
             }
         }
     }
@@ -176,7 +176,7 @@ private struct WheelStrip: View {
             })
             .onDisappear { ticker.stop() }
             .accessibilityElement()
-            .accessibilityLabel("鼠标滚轮")
+            .accessibilityLabel(UulanL10n.tr("鼠标滚轮", "Mouse wheel"))
     }
 }
 

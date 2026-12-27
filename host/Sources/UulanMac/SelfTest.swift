@@ -218,13 +218,13 @@ private final class SelfTest {
             _ = try ViewerSession.connect(params(password: "wrong-\(password)", hevc: hevc))
             check(false, "密码错误时报错", "居然连上了")
         } catch {
-            check("\(error)".contains("密码不对"), "密码错误时报错", "「\(error)」")
+            check("\(error)".contains("密码不对") || "\(error)".lowercased().contains("incorrect password"), "密码错误时报错", "「\(error)」")
         }
         do {
             _ = try ViewerSession.connect(params(port: port + 9, hevc: hevc))
             check(false, "端口没人监听时报错", "居然连上了")
         } catch {
-            check("\(error)".contains("拒绝了连接"), "端口没人监听时报错", "「\(error)」")
+            check("\(error)".contains("拒绝了连接") || "\(error)".lowercased().contains("refused"), "端口没人监听时报错", "「\(error)」")
         }
 
         // A high-refresh display exercises the whole-display path, including IDR, resize,
@@ -336,13 +336,13 @@ private final class SelfTest {
                 sb.start()
                 let replaced = wait(3) { !pa.read { $0.closed }.isEmpty }
                 let why = pa.read { $0.closed.first } ?? ""
-                check(replaced && why.contains("顶替"), "被新连接顶替", replaced ? "旧会话收到「\(why)」" : "3 s 内旧会话没收到断开")
+                check(replaced && (why.contains("顶替") || why.lowercased().contains("another device")), "被新连接顶替", replaced ? "旧会话收到「\(why)」" : "3 s 内旧会话没收到断开")
                 check(wait(5) { pb.read { $0.firstFrameUs != 0 } }, "新会话出画面")
                 // The host ends B.
                 TestHost.disconnect()
                 let ended = wait(3) { !pb.read { $0.closed }.isEmpty }
                 let why2 = pb.read { $0.closed.first } ?? ""
-                check(ended && why2.contains("被控端那边断开"), "被控端断开", ended ? "收到「\(why2)」" : "3 s 内没收到断开")
+                check(ended && (why2.contains("被控端那边断开") || why2.lowercased().contains("ended by the host") || why2.lowercased().contains("host disconnected")), "被控端断开", ended ? "收到「\(why2)」" : "3 s 内没收到断开")
             }
             sa.close()
             b?.close()

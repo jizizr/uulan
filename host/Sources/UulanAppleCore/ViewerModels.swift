@@ -303,7 +303,7 @@ public struct RemoteDirectoryListing {
             dir: "",
             parent: nil,
             entries: [],
-            error: o["error"] as? String ?? "对方电脑没有回应"
+            error: o["error"] as? String ?? UulanL10n.tr("对方电脑没有回应", "Remote did not respond")
         )
     }
 }
@@ -313,7 +313,7 @@ public struct RemoteDirectoryListing {
 public enum ViewerCodecLabel {
     /// As uulan_core::session_ui::codec_name.
     public static func label(hevc: Bool, chroma444: Bool, regions: Bool = false) -> String {
-        (hevc ? "HEVC" : "H.264") + (chroma444 ? " 4:4:4" : "") + (regions ? " 局部更新" : "")
+        (hevc ? "HEVC" : "H.264") + (chroma444 ? " 4:4:4" : "") + (regions ? UulanL10n.tr(" 局部更新", " Regions") : "")
     }
 }
 
@@ -331,13 +331,13 @@ public enum ViewerStatsFormatter {
     ) -> [(String, String)] {
         func short(_ v: Double) -> String { String(format: v < 10 ? "%.1f" : "%.0f", v) }
         return [
-            ("时长", String(format: "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60)),
-            ("画面", "\(width)×\(height)"),
-            ("编码", codec),
-            ("帧率", String(format: "%.0f fps", fps)),
-            ("码率", "\(short(mbps)) Mbit/s"),
-            ("网络", "\(short(Double(rttUs) / 1000)) ms"),
-            ("丢包", String(format: "%.1f%%", loss)),
+            (UulanL10n.tr("时长", "Duration"), String(format: "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60)),
+            (UulanL10n.tr("画面", "Video"), "\(width)×\(height)"),
+            (UulanL10n.tr("编码", "Codec"), codec),
+            (UulanL10n.tr("帧率", "FPS"), String(format: "%.0f fps", fps)),
+            (UulanL10n.tr("码率", "Bitrate"), "\(short(mbps)) Mbit/s"),
+            (UulanL10n.tr("网络", "Network"), "\(short(Double(rttUs) / 1000)) ms"),
+            (UulanL10n.tr("丢包", "Loss"), String(format: "%.1f%%", loss)),
         ]
     }
 
@@ -376,19 +376,19 @@ public enum UulanResolution: String, CaseIterable, Codable, Identifiable, Sendab
 
     public var label: String {
         switch self {
-        case .native: return "不限制"
-        case .r2160: return "最高 4K（3840×2160）"
-        case .r1944: return "最高 1944p（3456×1944）"
-        case .r1800: return "最高 1800p（3200×1800）"
-        case .r1440: return "最高 2K（2560×1440）"
-        case .r1080: return "最高 1080p（1920×1080）"
-        case .r720: return "最高 720p（1280×720）"
+        case .native: return UulanL10n.tr("不限制", "No limit")
+        case .r2160: return UulanL10n.tr("最高 4K（3840×2160）", "Up to 4K (3840×2160)")
+        case .r1944: return UulanL10n.tr("最高 1944p（3456×1944）", "Up to 1944p (3456×1944)")
+        case .r1800: return UulanL10n.tr("最高 1800p（3200×1800）", "Up to 1800p (3200×1800)")
+        case .r1440: return UulanL10n.tr("最高 2K（2560×1440）", "Up to 2K (2560×1440)")
+        case .r1080: return UulanL10n.tr("最高 1080p（1920×1080）", "Up to 1080p (1920×1080)")
+        case .r720: return UulanL10n.tr("最高 720p（1280×720）", "Up to 720p (1280×720)")
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .native: return "不限制"
+        case .native: return UulanL10n.tr("不限制", "No limit")
         case .r2160: return "4K"
         case .r1944: return "1944p"
         case .r1800: return "1800p"
@@ -432,11 +432,11 @@ public enum UulanQuality: String, CaseIterable, Codable, Identifiable, Sendable 
 
     public var label: String {
         switch self {
-        case .smooth: return "流畅"
-        case .high: return "高清"
-        case .ultra: return "超清"
-        case .original: return "原画"
-        case .custom: return "自定义"
+        case .smooth: return UulanL10n.tr("流畅", "Smooth")
+        case .high: return UulanL10n.tr("高清", "High")
+        case .ultra: return UulanL10n.tr("超清", "Ultra")
+        case .original: return UulanL10n.tr("原画", "Original")
+        case .custom: return UulanL10n.tr("自定义", "Custom")
         }
     }
 
@@ -459,7 +459,7 @@ public enum UulanCodecPref: String, CaseIterable, Codable, Identifiable, Sendabl
 
     public var label: String {
         switch self {
-        case .auto: return "自动"
+        case .auto: return UulanL10n.tr("自动", "Auto")
         case .h264: return "H.264"
         case .hevc: return "HEVC (H.265)"
         }
@@ -484,12 +484,15 @@ public struct UulanConnectionSettings: Equatable, Codable, Sendable {
 
     /// A quality's name and what it takes on a screen of this size: "超清（约 149 Mbit/s）".
     public func qualityLabel(_ q: UulanQuality, native: (width: Int, height: Int)? = nil) -> String {
-        if q == .custom { return "自定义（\(customMbps) Mbit/s）" }
+        if q == .custom {
+            return UulanL10n.tr("自定义（\(customMbps) Mbit/s）", "Custom (\(customMbps) Mbit/s)")
+        }
         guard let native else { return q.label }
         var s = self
         s.quality = q
         let kbps = s.bitrateKbps(size: maxResolution.estimateSize(native: native))
-        return "\(q.label)（约 \(Int((Double(kbps) / 1000).rounded())) Mbit/s）"
+        let mbps = Int((Double(kbps) / 1000).rounded())
+        return UulanL10n.tr("\(q.label)（约 \(mbps) Mbit/s）", "\(q.label) (~\(mbps) Mbit/s)")
     }
 
     public func bitrateKbps(size: (width: Int, height: Int)) -> Int {
@@ -684,7 +687,7 @@ public final class ViewerReconnectCoordinator {
         attempt.resume = detachCurrent()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var lastErr = "连接失败"
+            var lastErr = UulanL10n.tr("连接失败", "Connection failed")
             let maxTries = max(1, tries)
             for i in 0..<maxTries {
                 if i > 0 {
@@ -707,7 +710,9 @@ public final class ViewerReconnectCoordinator {
                     return
                 } catch {
                     lastErr = "\(error)"
-                    if lastErr.contains("密码") || lastErr.contains("版本") {
+                    if lastErr.contains("密码") || lastErr.contains("版本")
+                        || lastErr.lowercased().contains("password")
+                        || lastErr.contains("Incompatible") {
                         break
                     }
                 }

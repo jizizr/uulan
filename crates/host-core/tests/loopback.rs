@@ -710,5 +710,5 @@ fn a_host_from_before_second_screens_is_not_controlled_instead() {
     let server = Server::start(host, opts).unwrap();
     let p = Params { second_screen: Some(ScreenDevice { name: "iPad".into(), id: "ipad".into() }), ..params("pw") };
     let err = format!("{:#}", net::connect("127.0.0.1", server.port(), &p).err().unwrap());
-    assert!(err.contains("副屏"), "{err}");
+    assert!(err.contains("副屏") || err.to_ascii_lowercase().contains("second screen"), "{err}");
 }

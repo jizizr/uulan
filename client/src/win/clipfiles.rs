@@ -394,7 +394,11 @@ impl DataObject {
             *self.resolved.borrow_mut() = Some(l.clone());
             return Ok(l);
         }
-        (self.notice)(format!("无法粘贴对方复制的{}：文件传输连接尚未就绪或已断开", self.clip.label()));
+        (self.notice)(if uulan_core::i18n::is_en() {
+            format!("Cannot paste {}: file transfer connection is not ready or lost", self.clip.label())
+        } else {
+            format!("无法粘贴对方复制的{}：文件传输连接尚未就绪或已断开", self.clip.label())
+        });
         Err(E_FAIL.into())
     }
 
@@ -409,13 +413,21 @@ impl DataObject {
                 let l = windows_listing(list);
                 super::log_crumb(&format!("clip files: pasting {} ({} items)", self.clip.label(), l.items.len()));
                 if l.skipped > 0 {
-                    (self.notice)(format!("{} 个文件的路径太长，Windows 存不下，已跳过", l.skipped));
+                    (self.notice)(if uulan_core::i18n::is_en() {
+                        format!("{} files skipped because their paths are too long for Windows", l.skipped)
+                    } else {
+                        format!("{} 个文件的路径太长，Windows 存不下，已跳过", l.skipped)
+                    });
                 }
                 *self.listing.borrow_mut() = Some(l);
                 Ok(())
             }
             Err(why) => {
-                (self.notice)(format!("无法粘贴对方复制的{}：{why}", self.clip.label()));
+                (self.notice)(if uulan_core::i18n::is_en() {
+                    format!("Cannot paste {}: {why}", self.clip.label())
+                } else {
+                    format!("无法粘贴对方复制的{}：{why}", self.clip.label())
+                });
                 Err(E_FAIL.into())
             }
         }
@@ -570,7 +582,11 @@ impl ISequentialStream_Impl for Stream_Impl {
                 Ok(k) => n += k,
                 Err(e) => {
                     if !self.errored.replace(true) {
-                        (self.notice)(format!("粘贴「{}」失败：{e}", self.name));
+                        (self.notice)(if uulan_core::i18n::is_en() {
+                            format!("Failed to paste \"{}\": {e}", self.name)
+                        } else {
+                            format!("粘贴「{}」失败：{e}", self.name)
+                        });
                     }
                     if let Some(r) = unsafe { read.as_mut() } {
                         *r = n as u32;

@@ -87,8 +87,12 @@ fn font(px: f32, weight: FONT_WEIGHT) -> HFONT {
     }
 }
 
-const ALLOW: &str = "允许在这里操作";
-const END: &str = "结束";
+fn allow_label() -> &'static str {
+    uulan_core::i18n::tr("允许在这里操作", "Allow input here")
+}
+fn end_label() -> &'static str {
+    uulan_core::i18n::tr("结束", "End")
+}
 
 struct Layout {
     size: (i32, i32),
@@ -242,7 +246,7 @@ impl Ui {
             let _ = GetWindowRect(self.video_wnd, &mut vr);
         }
         let (gap, pad, icon, line, button_h) = (px(12.0), (px(18.0), px(12.0)), px(26.0), px(24.0), px(34.0));
-        let button = [ALLOW, END].map(|t| self.text_width(t) + px(32.0));
+        let button = [allow_label(), end_label()].map(|t| self.text_width(t) + px(32.0));
         let buttons_w = if words.buttons { gap + button[0] + gap + button[1] } else { 0 };
         let sideways = matches!(words.edge, Some(Side::Left | Side::Right));
         let upright = matches!(words.edge, Some(Side::Above | Side::Below));
@@ -309,7 +313,7 @@ impl Ui {
                 }
                 if words.buttons {
                     SelectObject(hdc, self.font.get());
-                    for (i, (rc, label)) in l.buttons.iter().zip([ALLOW, END]).enumerate() {
+                    for (i, (rc, label)) in l.buttons.iter().zip([allow_label(), end_label()]).enumerate() {
                         let (hover, press) = (self.screen.hover.get() == Some(i), self.screen.press.get() == Some(i));
                         let bg = if press { BUTTON_PRESS } else if hover { BUTTON_HOVER } else { BUTTON };
                         round_fill(hdc, rc, (12.0 * s) as i32, bg);

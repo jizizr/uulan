@@ -49,6 +49,7 @@ import com.uulan.app.model.AddressParser
 import com.uulan.app.model.ConnectionPreset
 import com.uulan.app.model.DiscoveredHost
 import com.uulan.app.model.DisplayInfo
+import com.uulan.app.model.L10n
 import com.uulan.app.model.SavedHost
 import com.uulan.app.model.SecondScreenLabels
 import com.uulan.app.model.SecondScreenState
@@ -176,7 +177,7 @@ fun DevicesTab(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "轻触关闭提示",
+                                text = L10n.tr("轻触关闭提示", "Tap to dismiss"),
                                 color = MiuixTheme.colorScheme.onErrorContainer.copy(alpha = 0.75f),
                                 fontSize = 12.sp,
                             )
@@ -187,7 +188,7 @@ fun DevicesTab(
 
             item(key = "presets_section") {
                 CenteredColumn {
-                    SmallTitle(text = "连接预设")
+                    SmallTitle(text = L10n.tr("连接预设", "Connection Presets"))
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(14.dp),
@@ -198,7 +199,7 @@ fun DevicesTab(
                         ) {
                             ConnectionPreset.ALL.forEach { preset ->
                                 val title = if (preset.chroma444 && !hevc444Available) {
-                                    "原画 90fps"
+                                    L10n.tr("原画 90fps", "Original 90fps")
                                 } else {
                                     preset.name
                                 }
@@ -222,8 +223,8 @@ fun DevicesTab(
                         val s = uiState.config.settings
                         Text(
                             text = activePreset?.let {
-                                if (it.chroma444 && !hevc444Available) "90 fps · 原画 · 本机不支持 4:4:4" else it.summary
-                            } ?: "当前：${s.fps} fps · ${s.quality.label} · ${s.codec.label}" +
+                                if (it.chroma444 && !hevc444Available) L10n.tr("90 fps · 原画 · 本机不支持 4:4:4", "90 fps · Original · 4:4:4 unsupported") else it.summary
+                            } ?: L10n.tr("当前：", "Current: ") + "${s.fps} fps · ${s.quality.label} · ${s.codec.label}" +
                                 if (s.chroma444) " · 4:4:4" else "",
                             fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -236,13 +237,16 @@ fun DevicesTab(
             item(key = "discovered_section") {
                 CenteredColumn {
                     SmallTitle(
-                        text = if (uiState.discovering) "局域网设备（正在扫描…）" else "局域网设备",
+                        text = if (uiState.discovering) L10n.tr("局域网设备（正在扫描…）", "LAN Devices (Scanning…)") else L10n.tr("局域网设备", "LAN Devices"),
                     )
                     Card(modifier = Modifier.fillMaxWidth()) {
                         if (uiState.discovered.isEmpty()) {
                             BasicComponent(
-                                title = if (uiState.discovering) "正在搜索局域网内的 uulan 设备…" else "未发现局域网设备",
-                                summary = "请确认被控端已打开「允许被控」并处于同一局域网，下拉刷新或点击右上角手动连接",
+                                title = if (uiState.discovering) L10n.tr("正在搜索局域网内的 uulan 设备…", "Searching for uulan hosts on LAN…") else L10n.tr("未发现局域网设备", "No LAN devices found"),
+                                summary = L10n.tr(
+                                    "请确认被控端已打开「允许被控」并处于同一局域网，下拉刷新或点击右上角手动连接",
+                                    "Make sure \"Allow remote control\" is enabled on the same LAN. Pull to refresh or tap + to connect manually.",
+                                ),
                                 startAction = {
                                     Icon(
                                         painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchDevice),
@@ -285,7 +289,7 @@ fun DevicesTab(
 
             item(key = "manual_quick") {
                 CenteredColumn {
-                    SmallTitle(text = "快速直连")
+                    SmallTitle(text = L10n.tr("快速直连", "Quick Connect"))
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(14.dp),
@@ -297,14 +301,14 @@ fun DevicesTab(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "输入 IP 或 IP:端口直连",
+                                    text = L10n.tr("输入 IP 或 IP:端口直连", "Connect by IP or IP:port"),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "默认端口 ${SavedHost.DEFAULT_PORT}，支持局域网与子网直连",
+                                    text = L10n.tr("默认端口 ${SavedHost.DEFAULT_PORT}，支持局域网与子网直连", "Default port ${SavedHost.DEFAULT_PORT}"),
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -315,7 +319,7 @@ fun DevicesTab(
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Text(
-                                    text = "输入地址",
+                                    text = L10n.tr("输入地址", "Enter address"),
                                     style = MiuixTheme.textStyles.button,
                                     color = MiuixTheme.colorScheme.onPrimary,
                                 )
@@ -329,19 +333,20 @@ fun DevicesTab(
             if (uiState.config.hosts.isNotEmpty()) {
                 item(key = "saved_section") {
                     CenteredColumn {
-                        SmallTitle(text = "最近连接")
+                        SmallTitle(text = L10n.tr("最近连接", "Recent"))
                         Card(modifier = Modifier.fillMaxWidth()) {
                             uiState.config.hosts.forEach { saved ->
                                 val endpoint = if (saved.port == SavedHost.DEFAULT_PORT) saved.addr else "${saved.addr}:${saved.port}"
                                 val osText = when (saved.os) {
                                     1 -> "Windows"
                                     0 -> "macOS"
-                                    else -> "未知系统"
+                                    else -> L10n.tr("未知系统", "Unknown OS")
                                 }
                                 BasicComponent(
                                     title = saved.name.ifBlank { saved.addr },
-                                    summary = "$endpoint · $osText" + (if (saved.password.isNotEmpty()) " · 已记住密码" else "") +
-                                        if ("${saved.addr}:${saved.port}" in prefs.screenOf) " · 上次当副屏" else "",
+                                    summary = "$endpoint · $osText" +
+                                        (if (saved.password.isNotEmpty()) L10n.tr(" · 已记住密码", " · Password saved") else "") +
+                                        if ("${saved.addr}:${saved.port}" in prefs.screenOf) L10n.tr(" · 上次当副屏", " · Last used as second screen") else "",
                                     startAction = {
                                         Icon(
                                             painter = rememberSymbolPainter(
@@ -356,7 +361,7 @@ fun DevicesTab(
                                         IconButton(onClick = { engine.removeSavedHost(saved) }) {
                                             Icon(
                                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                                                contentDescription = "删除记录",
+                                                contentDescription = L10n.tr("删除记录", "Remove"),
                                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             )
                                         }
@@ -450,7 +455,7 @@ private fun UpdateBanner(
         insideMargin = PaddingValues(14.dp),
     ) {
         Text(
-            text = if (update.nightly) "有新的测试版（${update.version}）" else "uulan 有新版本 ${update.version}",
+            text = if (update.nightly) L10n.tr("有新的测试版（${update.version}）", "New nightly build (${update.version})") else L10n.tr("uulan 有新版本 ${update.version}", "uulan ${update.version} is available"),
             color = MiuixTheme.colorScheme.primary,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
@@ -458,9 +463,15 @@ private fun UpdateBanner(
         Spacer(Modifier.height(4.dp))
         Text(
             text = buildString {
-                append("当前是 ${BuildConfig.VERSION_NAME}")
-                if (update.date.isNotEmpty()) append("，新版 ${update.date} 发布")
-                append("。到 GitHub 下载 ${update.asset} 直接安装（覆盖现在这个），设置和连过的电脑都会保留。")
+                if (L10n.isEn) {
+                    append("Current: ${BuildConfig.VERSION_NAME}")
+                    if (update.date.isNotEmpty()) append(" (new build released ${update.date})")
+                    append(". Download ${update.asset} from GitHub and install over this version. Settings and saved hosts are kept.")
+                } else {
+                    append("当前是 ${BuildConfig.VERSION_NAME}")
+                    if (update.date.isNotEmpty()) append("，新版 ${update.date} 发布")
+                    append("。到 GitHub 下载 ${update.asset} 直接安装（覆盖现在这个），设置和连过的电脑都会保留。")
+                }
             },
             color = dim,
             fontSize = 13.sp,
@@ -471,19 +482,19 @@ private fun UpdateBanner(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TextButton(
-                text = "稍后",
+                text = L10n.tr("稍后", "Later"),
                 onClick = onLater,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                text = "前往下载",
+                text = L10n.tr("前往下载", "Download"),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 onClick = onOpen,
                 modifier = Modifier.weight(1f),
             )
         }
         Text(
-            text = "跳过这个版本",
+            text = L10n.tr("跳过这个版本", "Skip this version"),
             color = dim,
             fontSize = 13.sp,
             modifier = Modifier
@@ -547,7 +558,7 @@ private fun DiscoveredHostRow(
         append(" · ")
         append(host.osLabel)
         if (resText != null) append(" · $resText")
-        if (hasSavedPassword) append(" · 已记住密码")
+        if (hasSavedPassword) append(L10n.tr(" · 已记住密码", " · Password saved"))
     }
     BasicComponent(
         title = host.name.ifBlank { host.addr },
@@ -564,7 +575,7 @@ private fun DiscoveredHostRow(
         },
         endActions = {
             Text(
-                text = if (asScreen) "当副屏" else "连接",
+                text = if (asScreen) L10n.tr("当副屏", "Second Screen") else L10n.tr("连接", "Connect"),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.primary,
@@ -597,7 +608,7 @@ private fun ConnectPasswordDialog(
     var selectedDisplayIdx by remember(target) { mutableStateOf(defaultIdx) }
 
     WindowDialog(
-        title = "连接到 ${target.title}",
+        title = L10n.tr("连接到 ${target.title}", "Connect to ${target.title}"),
         summary = "${target.endpoint} · ${target.osLabel}",
         show = true,
         onDismissRequest = onDismiss,
@@ -606,9 +617,9 @@ private fun ConnectPasswordDialog(
             UseChoice(asScreen, labels, target.noSecondScreen) { asScreen = it }
             if (displays.size > 1 && !asScreen) {
                 WindowDropdownPreference(
-                    title = "目标显示器",
+                    title = L10n.tr("目标显示器", "Target display"),
                     items = displays.mapIndexed { i, d ->
-                        val mainSuffix = if (d.main) "（主）" else ""
+                        val mainSuffix = if (d.main) L10n.tr("（主）", " (Primary)") else ""
                         "${d.displayLabel(i)} · ${d.width}×${d.height}$mainSuffix"
                     },
                     selectedIndex = selectedDisplayIdx.coerceIn(0, displays.lastIndex),
@@ -618,7 +629,7 @@ private fun ConnectPasswordDialog(
             TextField(
                 value = password,
                 onValueChange = { password = it },
-                label = "连接密码",
+                label = L10n.tr("连接密码", "Password"),
                 useLabelAsPlaceholder = true,
                 visualTransformation = if (showPwd) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -626,7 +637,7 @@ private fun ConnectPasswordDialog(
                     IconButton(onClick = { showPwd = !showPwd }) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.EyeProtection),
-                            contentDescription = "显示密码",
+                            contentDescription = L10n.tr("显示密码", "Show password"),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -634,8 +645,8 @@ private fun ConnectPasswordDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
             CheckboxPreference(
-                title = "记住密码",
-                summary = "下次连接自动填入",
+                title = L10n.tr("记住密码", "Remember password"),
+                summary = L10n.tr("下次连接自动填入", "Auto-fill on next connection"),
                 checked = rememberPwd,
                 onCheckedChange = { rememberPwd = it },
             )
@@ -644,7 +655,7 @@ private fun ConnectPasswordDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
-                    text = "取消",
+                    text = L10n.tr("取消", "Cancel"),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
@@ -691,8 +702,8 @@ private fun ManualConnectDialog(
     var showPwd by remember { mutableStateOf(false) }
 
     WindowDialog(
-        title = "手动连接设备",
-        summary = "输入局域网 IP 或 IP:端口（默认 ${SavedHost.DEFAULT_PORT}）",
+        title = L10n.tr("手动连接设备", "Connect Manually"),
+        summary = L10n.tr("输入局域网 IP 或 IP:端口（默认 ${SavedHost.DEFAULT_PORT}）", "Enter LAN IP or IP:port (default ${SavedHost.DEFAULT_PORT})"),
         show = true,
         onDismissRequest = onDismiss,
     ) {
@@ -710,7 +721,7 @@ private fun ManualConnectDialog(
                         }
                     }
                 },
-                label = "例如 192.168.1.20 或 192.168.1.20:47800",
+                label = L10n.tr("例如 192.168.1.20 或 192.168.1.20:47800", "e.g. 192.168.1.20 or 192.168.1.20:47800"),
                 useLabelAsPlaceholder = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
@@ -718,7 +729,7 @@ private fun ManualConnectDialog(
             TextField(
                 value = password,
                 onValueChange = { password = it },
-                label = "连接密码",
+                label = L10n.tr("连接密码", "Password"),
                 useLabelAsPlaceholder = true,
                 visualTransformation = if (showPwd) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -726,7 +737,7 @@ private fun ManualConnectDialog(
                     IconButton(onClick = { showPwd = !showPwd }) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.EyeProtection),
-                            contentDescription = "显示密码",
+                            contentDescription = L10n.tr("显示密码", "Show password"),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -734,7 +745,7 @@ private fun ManualConnectDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
             CheckboxPreference(
-                title = "记住密码",
+                title = L10n.tr("记住密码", "Remember password"),
                 checked = rememberPwd,
                 onCheckedChange = { rememberPwd = it },
             )
@@ -743,7 +754,7 @@ private fun ManualConnectDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
-                    text = "取消",
+                    text = L10n.tr("取消", "Cancel"),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
@@ -760,9 +771,9 @@ private fun ManualConnectDialog(
 }
 
 private fun startLabel(asScreen: Boolean, connecting: Boolean): String = when {
-    connecting -> "连接中…"
-    asScreen -> "开始当副屏"
-    else -> "连接"
+    connecting -> L10n.tr("连接中…", "Connecting…")
+    asScreen -> L10n.tr("开始当副屏", "Start Second Screen")
+    else -> L10n.tr("连接", "Connect")
 }
 
 private fun applyPresetToSettings(

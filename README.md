@@ -1,5 +1,7 @@
 # uulan
 
+[English](README_EN.md) | 简体中文
+
 [![release](https://img.shields.io/github/v/release/jizizr/uulan)](https://github.com/jizizr/uulan/releases/latest)
 [![license](https://img.shields.io/github/license/jizizr/uulan)](LICENSE)
 

@@ -7,7 +7,7 @@ struct UseChoice: View {
     /// Why it can't be a second screen of that computer now, or nil.
     let unavailable: String?
 
-    private let labels = MobileBridge.secondScreenLabels
+    private var labels: SecondScreenLabels { MobileBridge.secondScreenLabels }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

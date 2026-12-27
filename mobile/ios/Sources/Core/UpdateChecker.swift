@@ -1,4 +1,5 @@
 import Foundation
+import UulanAppleCore
 import UIKit
 
 /// 这台设备上装的版本。
@@ -39,7 +40,7 @@ struct AppUpdate: Codable, Equatable {
     var date: String
     var notes: [String]
 
-    var label: String { nightly ? "测试版 \(version)" : version }
+    var label: String { nightly ? UulanL10n.tr("测试版 \(version)", "Nightly \(version)") : version }
 
     /// 发布页上要下的文件。
     var asset: String { nightly ? "uulan-ios-nightly-unsigned.ipa" : "uulan-ios-\(version)-unsigned.ipa" }
@@ -160,12 +161,12 @@ final class UpdateChecker: ObservableObject {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             body = String(data: data, encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 } ?? "HTTP \(code)"
         } catch {
-            return .failure(CheckError(message: "连不上 GitHub（\(error.localizedDescription)）"))
+            return .failure(CheckError(message: UulanL10n.tr("连不上 GitHub（\(error.localizedDescription)）", "Cannot reach GitHub (\(error.localizedDescription))")))
         }
         let out = await Task.detached { MobileBridge.updateCheck(releasesJSON: body, current: current) }.value
         guard let data = out.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return .failure(CheckError(message: "检查更新的结果看不懂")) }
+        else { return .failure(CheckError(message: UulanL10n.tr("检查更新的结果看不懂", "Unrecognized update check response"))) }
         if let e = obj["error"] as? String { return .failure(CheckError(message: e)) }
         guard let u = obj["update"] as? [String: Any], let version = u["version"] as? String,
               let url = u["url"] as? String

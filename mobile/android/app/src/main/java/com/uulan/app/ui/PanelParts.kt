@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import com.uulan.app.model.L10n
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,10 +77,10 @@ fun PanelHeader(title: String, onBack: (() -> Unit)?) {
         if (onBack != null) {
             Box(
                 Modifier.align(Alignment.CenterStart).size(48.dp)
-                    .clickable(onClickLabel = "返回", role = Role.Button, onClick = onBack),
+                    .clickable(onClickLabel = L10n.tr("返回", "Back"), role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                SessionIcon(SessionIcons.Back, Color.White, 22.dp, label = "返回")
+                SessionIcon(SessionIcons.Back, Color.White, 22.dp, label = L10n.tr("返回", "Back"))
             }
         }
     }

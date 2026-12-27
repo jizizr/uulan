@@ -38,15 +38,22 @@ import androidx.compose.ui.unit.sp
 import com.uulan.app.core.SessionEngine
 import com.uulan.app.core.UulanNative
 import com.uulan.app.input.Keys
+import com.uulan.app.model.L10n
 import com.uulan.app.model.RemoteCombo
 import top.yukonga.miuix.kmp.basic.Text
 
-enum class KeyboardTab(val title: String) {
+enum class KeyboardTab {
     /** The phone's own keyboard. */
-    Ime("输入法"),
+    Ime,
 
     /** Shortcuts and the keys a phone keyboard doesn't have. */
-    Shortcuts("快捷键"),
+    Shortcuts;
+
+    val title: String
+        get() = when (this) {
+            Ime -> L10n.tr("输入法", "IME")
+            Shortcuts -> L10n.tr("快捷键", "Shortcuts")
+        }
 }
 
 /** Modifier keys that stay down until the next key. */
@@ -148,10 +155,10 @@ fun KeyboardDock(
             }
             Box(
                 Modifier.size(44.dp).clip(CircleShape)
-                    .clickable(onClickLabel = "收起键盘", role = Role.Button, onClick = onClose),
+                    .clickable(onClickLabel = L10n.tr("收起键盘", "Hide keyboard"), role = Role.Button, onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                SessionIcon(SessionIcons.KeyboardDown, Color.White, 22.dp, label = "收起键盘")
+                SessionIcon(SessionIcons.KeyboardDown, Color.White, 22.dp, label = L10n.tr("收起键盘", "Hide keyboard"))
             }
         }
         if (upright) KeyStrip(hostOs, modifiers, onKeyTouched, Modifier.height(42.dp).padding(horizontal = 12.dp))

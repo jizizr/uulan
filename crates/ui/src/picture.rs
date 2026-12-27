@@ -20,23 +20,45 @@ const JPEG_QUALITY: u8 = 88;
 /// JPEG if it is big, saved where the viewer sends it from. Blocks (a large picture takes a
 /// second or so): not on a UI thread. The error is for the user.
 pub fn set_privacy_image_file(path: &Path) -> Result<(), String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("读不了 {}：{e}", path.display()))?;
+    let en = uulan_core::i18n::is_en();
+    let meta = std::fs::metadata(path).map_err(|e| {
+        if en { format!("Could not read {}: {e}", path.display()) } else { format!("读不了 {}：{e}", path.display()) }
+    })?;
     if meta.len() > config::PRIVACY_IMAGE_MAX {
-        return Err("图片太大了（超过 64 MB）".into());
+        return Err(uulan_core::i18n::tr("图片太大了（超过 64 MB）", "Image is too large (over 64 MB)").into());
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("读不了 {}：{e}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|e| {
+        if en { format!("Could not read {}: {e}", path.display()) } else { format!("读不了 {}：{e}", path.display()) }
+    })?;
     if config::picture_kind(&bytes).is_none() {
-        return Err("这不是能用的图片：请选 PNG、JPEG、BMP、GIF 或 TIFF".into());
+        return Err(uulan_core::i18n::tr(
+            "这不是能用的图片：请选 PNG、JPEG、BMP、GIF 或 TIFF",
+            "Unsupported image format: please choose a PNG, JPEG, BMP, GIF, or TIFF file",
+        )
+        .into());
     }
     let small = shrink(&bytes)?;
     config::set_privacy_image_bytes(Some(&small))
 }
 
 fn shrink(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
-    let unreadable = |e: image::ImageError| format!("读不出这张图片（{e}）：请换一张");
+    let en = uulan_core::i18n::is_en();
+    let unreadable = |e: image::ImageError| {
+        if en {
+            format!("Could not decode image ({e}): please choose another file")
+        } else {
+            format!("读不出这张图片（{e}）：请换一张")
+        }
+    };
     let mut dec = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
-        .map_err(|e| format!("读不出这张图片（{e}）：请换一张"))?
+        .map_err(|e| {
+            if en {
+                format!("Could not decode image ({e}): please choose another file")
+            } else {
+                format!("读不出这张图片（{e}）：请换一张")
+            }
+        })?
         .into_decoder()
         .map_err(unreadable)?;
     let (w, h) = dec.dimensions();
@@ -66,7 +88,9 @@ fn shrink(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
         .encode_image(&rgb)
-        .map_err(|e| format!("转换图片失败：{e}"))?;
+        .map_err(|e| {
+            if en { format!("Failed to convert image: {e}") } else { format!("转换图片失败：{e}") }
+        })?;
     Ok(Cow::Owned(out))
 }
 

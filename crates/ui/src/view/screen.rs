@@ -68,8 +68,14 @@ fn in_use_row(c: Hsla, text: String, end: Button) -> impl IntoElement {
 
 impl MainView {
     pub(super) fn screen_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
         let theme = cx.theme().clone();
-        let page = v_flex().gap_5().child(page_header("副屏", "多一块屏幕，窗口可以拖过去", None, &theme));
+        let page = v_flex().gap_5().child(page_header(
+            tr("副屏", "Second Screen"),
+            tr("多一块屏幕，窗口可以拖过去", "Extend your desktop onto another device"),
+            None,
+            &theme,
+        ));
         let in_use: Vec<AnyElement> = [self.my_second_screen(cx), self.being_second_screen(cx)].into_iter().flatten().collect();
         if !in_use.is_empty() {
             return page.children(in_use).into_any_element();
@@ -81,7 +87,10 @@ impl MainView {
         let which = hosts.then(|| {
             h_flex().child(segmented(
                 "screen-which",
-                vec!["给这台电脑加一块屏".into(), "让这台电脑当副屏".into()],
+                vec![
+                    tr("给这台电脑加一块屏", "Add a screen to this computer").into(),
+                    tr("让这台电脑当副屏", "Use this computer as a screen").into(),
+                ],
                 Some(be as usize),
                 false,
                 &theme,
@@ -114,7 +123,7 @@ impl MainView {
         let end = Button::new("second-screen-end")
             .danger()
             .small()
-            .label("结束")
+            .label(uulan_core::i18n::tr("结束", "End"))
             .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, _| s.host_disconnect())));
         Some(
             group(&theme)
@@ -150,7 +159,11 @@ impl MainView {
                 .text_color(theme.muted_foreground.opacity(0.))
                 .cursor_pointer()
                 .hover(|d| d.border_color(theme.primary).bg(theme.primary.opacity(0.06)).text_color(theme.foreground))
-                .child(format!("放到{}", side.label()))
+                .child(if uulan_core::i18n::is_en() {
+                    format!("Place {}", side.label())
+                } else {
+                    format!("放到{}", side.label())
+                })
                 .on_click(cx.listener(move |this, _, _, cx| this.state.update(cx, |s, _| s.move_second_screen(side))))
                 .into_any_element()
         };
@@ -181,11 +194,23 @@ impl MainView {
             return None;
         }
         let groups = rows.into_iter().enumerate().map(|(i, (addr, port, connected, name))| {
-            let (dot, text) = if connected { (theme.success, format!("{name} 的副屏")) } else { (theme.ring, format!("正在连接 {name}…")) };
+            let en = uulan_core::i18n::is_en();
+            let tr = uulan_core::i18n::tr;
+            let (dot, text) = if connected {
+                (
+                    theme.success,
+                    if en { format!("Second screen for {name}") } else { format!("{name} 的副屏") },
+                )
+            } else {
+                (
+                    theme.ring,
+                    if en { format!("Connecting to {name}…") } else { format!("正在连接 {name}…") },
+                )
+            };
             let end = Button::new(("screen-stop", i))
                 .danger()
                 .small()
-                .label(if connected { "结束" } else { "取消" })
+                .label(if connected { tr("结束", "End") } else { tr("取消", "Cancel") })
                 .on_click(cx.listener(move |this, _, _, cx| this.state.update(cx, |s, _| s.stop_session(&addr, port))));
             group(&theme).child(in_use_row(dot, text, end)).child(drawing(name, me.clone(), &theme))
         });
@@ -194,6 +219,7 @@ impl MainView {
 
     /// 让这台电脑当副屏: the computers it can be a screen of.
     fn be_a_screen(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
         let theme = cx.theme().clone();
         let s = self.state.read(cx);
         let hosts = s.screen_hosts();
@@ -211,7 +237,7 @@ impl MainView {
                     .text_sm()
                     .text_center()
                     .text_color(theme.muted_foreground)
-                    .child("没找到别的电脑。在那台电脑上打开 uulan，允许被控"),
+                    .child(tr("没找到别的电脑。在那台电脑上打开 uulan，允许被控", "No other computers found. Open uulan there and allow remote control")),
             );
         }
         for (i, h) in hosts.into_iter().enumerate() {
@@ -220,10 +246,10 @@ impl MainView {
             let ask = !busy && asking.as_ref() == Some(&target);
             // Only what stands in the way is worth a line.
             let sub = match () {
-                _ if busy => "正在远程控制它，断开后才能当副屏".into(),
-                _ if h.too_old => "那台电脑上的 uulan 要先更新".into(),
-                _ if h.cannot => "那台电脑还没装虚拟显示器".into(),
-                _ if !h.online => "离线".into(),
+                _ if busy => tr("正在远程控制它，断开后才能当副屏", "Currently controlling this computer; disconnect first").into(),
+                _ if h.too_old => tr("那台电脑上的 uulan 要先更新", "Update uulan on that computer first").into(),
+                _ if h.cannot => tr("那台电脑还没装虚拟显示器", "Virtual display is not installed on that computer").into(),
+                _ if !h.online => tr("离线", "Offline").into(),
                 _ => target_string(&h.addr, h.port),
             };
             let can = !busy && !h.too_old && !h.cannot;
@@ -239,7 +265,7 @@ impl MainView {
                         Button::new(("be-screen", i))
                             .map(|b| if h.online { b.primary() } else { b.outline() })
                             .small()
-                            .label("开始")
+                            .label(tr("开始", "Start"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 if password.is_empty() {
                                     this.ask_screen_password(start.clone(), window, cx);
@@ -263,10 +289,10 @@ impl MainView {
                             Button::new(("be-screen-pw", i))
                                 .primary()
                                 .small()
-                                .label("开始")
+                                .label(tr("开始", "Start"))
                                 .on_click(cx.listener(|this, _, _, cx| this.start_with_password(cx))),
                         )
-                        .child(Button::new(("be-screen-cancel", i)).ghost().small().label("取消").on_click(cx.listener(
+                        .child(Button::new(("be-screen-cancel", i)).ghost().small().label(tr("取消", "Cancel")).on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.screen_pw_for = None;
                                 this.state.update(cx, |s, _| s.screen_wrong_password = None);
@@ -293,7 +319,7 @@ impl MainView {
             }),
         );
         group(&theme)
-            .child(drawing("另一台电脑".into(), me, &theme))
+            .child(drawing(tr("另一台电脑", "Another computer").into(), me, &theme))
             .child(div().border_t_1().border_color(theme.border).child(list))
             .children(message.map(|(err, t)| {
                 div()
@@ -305,13 +331,14 @@ impl MainView {
                     .text_color(if err { theme.danger } else { theme.muted_foreground })
                     .child(t)
             }))
-            .child(setting_row("文字大小", None, sizes, false, &theme))
+            .child(setting_row(tr("文字大小", "Text size"), None, sizes, false, &theme))
             .into_any_element()
     }
 
     /// 给这台电脑加一块屏: started on the other device, so here is only what to press there. What
     /// stands in the way takes that line's place, with the button that puts it right.
     fn add_a_screen(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let tr = uulan_core::i18n::tr;
         let theme = cx.theme().clone();
         let s = self.state.read(cx);
         let me = s.platform.device_name.clone();
@@ -321,23 +348,23 @@ impl MainView {
             let allow = Button::new("screen-host-on")
                 .primary()
                 .small()
-                .label("允许")
+                .label(tr("允许", "Allow"))
                 .on_click(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.set_host_enabled(true, cx))));
-            setting_row("先允许别的设备连接这台电脑", None, allow, false, &theme).into_any_element()
+            setting_row(tr("先允许别的设备连接这台电脑", "Allow other devices to connect to this computer first"), None, allow, false, &theme).into_any_element()
         } else if s.permission_needed() {
-            let open = Button::new("screen-perm").primary().small().label("去打开").on_click(cx.listener(|this, _, _, cx| {
+            let open = Button::new("screen-perm").primary().small().label(tr("去打开", "Open")).on_click(cx.listener(|this, _, _, cx| {
                 this.state.update(cx, |s, cx| {
                     s.page = Page::Host;
                     cx.notify();
                 })
             }));
-            setting_row("还差系统权限", None, open, false, &theme).into_any_element()
+            setting_row(tr("还差系统权限", "System permissions required"), None, open, false, &theme).into_any_element()
         } else if let Some((why, fix)) = s.second_screen_missing() {
             let install: AnyElement = match fix {
                 Some(index) => Button::new("screen-fix")
                     .primary()
                     .small()
-                    .label("安装")
+                    .label(tr("安装", "Install"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(h) = this.state.read(cx).platform.host.clone() {
                             h.open_permission_settings(index);
@@ -346,22 +373,22 @@ impl MainView {
                     .into_any_element(),
                 None => div().into_any_element(),
             };
-            setting_row("还差虚拟显示器", Some(why.into()), install, false, &theme).into_any_element()
+            setting_row(tr("还差虚拟显示器", "Virtual display required"), Some(why.into()), install, false, &theme).into_any_element()
         } else {
             let bold = |t: String| div().font_weight(FontWeight::SEMIBOLD).child(t);
             let how = h_flex()
                 .flex_wrap()
                 .justify_center()
                 .gap_1()
-                .child("在那台设备上打开 uulan，点")
+                .child(tr("在那台设备上打开 uulan，点", "Open uulan on that device and tap"))
                 .child(bold(me.clone()))
                 .child("→")
-                .child(bold(words::SCREEN_LABEL.into()));
+                .child(bold(words::screen_label().into()));
             let eye = Button::new("screen-pw-show")
                 .icon(if show { IconName::EyeOff } else { IconName::Eye })
                 .ghost()
                 .xsmall()
-                .tooltip(if show { "隐藏" } else { "显示" })
+                .tooltip(if show { tr("隐藏", "Hide") } else { tr("显示", "Show") })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.show_host_password = !this.show_host_password;
                     cx.notify();
@@ -369,7 +396,7 @@ impl MainView {
             let password = h_flex()
                 .gap_1()
                 .text_color(theme.muted_foreground)
-                .child("密码")
+                .child(tr("密码", "Password"))
                 .child(
                     div()
                         .font_family(theme.mono_font_family.clone())
@@ -387,7 +414,7 @@ impl MainView {
                 .child(password)
                 .into_any_element()
         };
-        group(&theme).child(drawing(me, "手机、平板或电脑".into(), &theme)).child(next).into_any_element()
+        group(&theme).child(drawing(me, tr("手机、平板或电脑", "Phone, tablet, or computer").into(), &theme)).child(next).into_any_element()
     }
 
     fn ask_screen_password(&mut self, target: (String, u16), window: &mut Window, cx: &mut Context<Self>) {
@@ -403,7 +430,10 @@ impl MainView {
         let pw = self.screen_pw.read(cx).value().to_string();
         if pw.is_empty() {
             return self.state.update(cx, |s, cx| {
-                s.set_message(true, "请输入密码，在主电脑的「副屏」页可以看到");
+                s.set_message(
+                    true,
+                    uulan_core::i18n::tr("请输入密码，在主电脑的「副屏」页可以看到", "Enter the password shown on the main computer's Second Screen page"),
+                );
                 cx.notify();
             });
         }

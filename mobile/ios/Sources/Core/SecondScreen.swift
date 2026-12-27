@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UulanAppleCore
 
 /// The names shared with the desktop apps (crates/core/src/second_screen.rs).
 struct SecondScreenLabels {
@@ -30,8 +31,8 @@ extension DiscoveredHost {
     /// Why it can't take a second screen now, or nil.
     var noSecondScreen: String? {
         switch secondScreen {
-        case "old": return "当副屏要先更新那台电脑上的 uulan"
-        case "no": return "当副屏要先在那台电脑的「副屏」页装好驱动"
+        case "old": return UulanL10n.tr("当副屏要先更新那台电脑上的 uulan", "Update uulan on that computer first to use second screen")
+        case "no": return UulanL10n.tr("当副屏要先在那台电脑的「副屏」页装好驱动", "Install the virtual display driver on that computer's Second Screen page first")
         default: return nil
         }
     }

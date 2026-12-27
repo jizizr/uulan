@@ -365,8 +365,13 @@ final class ViewerToolbarController: NSObject, NSToolbarDelegate {
 
         // Pre-populate default toolbar buttons so the titlebar looks populated immediately.
         let placeholders: [(String, String)] = [
-            ("quality", "画质"), ("security", "安全"), ("devices", "外设"), ("tools", "工具"),
-            ("audio", "声音"), ("fullscreen", "全屏"), ("center", "控制中心"),
+            ("quality", UulanL10n.tr("画质", "Quality")),
+            ("security", UulanL10n.tr("安全", "Security")),
+            ("devices", UulanL10n.tr("外设", "Devices")),
+            ("tools", UulanL10n.tr("工具", "Tools")),
+            ("audio", UulanL10n.tr("声音", "Audio")),
+            ("fullscreen", UulanL10n.tr("全屏", "Fullscreen")),
+            ("center", UulanL10n.tr("控制中心", "Control Center")),
         ]
         for (name, label) in placeholders {
             let b = makeButton(name: name, label: label)
@@ -416,7 +421,7 @@ final class ViewerToolbarController: NSObject, NSToolbarDelegate {
 
     func updateStats(_ text: String, showStats: Bool, gameMode: Bool) {
         var out = ""
-        if gameMode { out += "游戏模式" }
+        if gameMode { out += UulanL10n.tr("游戏模式", "Game Mode") }
         if showStats && !text.isEmpty {
             if !out.isEmpty { out += " · " }
             out += text
@@ -458,7 +463,7 @@ final class ViewerToolbarController: NSObject, NSToolbarDelegate {
             let item = NSToolbarItem(itemIdentifier: itemIdentifier)
             item.view = displayTabs
             item.isNavigational = true
-            item.label = "显示屏"
+            item.label = UulanL10n.tr("显示屏", "Displays")
             return item
         }
         if itemIdentifier == Self.statsItemId {
@@ -543,7 +548,10 @@ final class EdgeChromeView: NSView {
         grip.layer?.backgroundColor = NSColor(red: 0.59, green: 0.60, blue: 0.63, alpha: 1).cgColor
         grip.alphaValue = 0
         body.addSubview(grip)
-        toolTip = "控制中心（⌃⌥⇧O），可以拖到屏幕的任意一边"
+        toolTip = UulanL10n.tr(
+            "控制中心（⌃⌥⇧O），可以拖到屏幕的任意一边",
+            "Control Center (⌃⌥⇧O); drag to any edge of the screen"
+        )
         updateLook()
     }
 
@@ -960,7 +968,7 @@ private final class TransferRowView: NSView {
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
-    private let button = NSButton(title: "取消", target: nil, action: nil)
+    private let button = NSButton(title: UulanL10n.tr("取消", "Cancel"), target: nil, action: nil)
     private var dir = "send"
     var onCancel: ((String) -> Void)?
 

@@ -13,6 +13,7 @@ pub mod keymap;
 pub mod discovery;
 pub mod files;
 pub mod headless;
+pub mod i18n;
 pub mod net;
 pub mod overlay;
 pub mod placement;

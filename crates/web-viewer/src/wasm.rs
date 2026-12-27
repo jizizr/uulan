@@ -128,6 +128,12 @@ extern "C" fn inbox(len: usize) -> *mut u8 {
     })
 }
 
+/// Sets the active language (0 = System, 1 = Zh, 2 = En).
+#[no_mangle]
+extern "C" fn set_lang(code: u8) {
+    uulan_core::i18n::set_language_code(code);
+}
+
 /// What the page builds its settings and its keyboard from, as an event.
 #[no_mangle]
 extern "C" fn options() {

@@ -128,8 +128,7 @@ const PROGRESS_US: u64 = PROGRESS_EVERY.as_micros() as u64;
 const ANSWER_US: u64 = 15_000_000;
 /// Read from the page at once.
 const READ: usize = 4 * FILE_CHUNK;
-const NO_ANSWER: &str = "对方电脑没有回应";
-const GONE: &str = "连接已断开";
+use crate::files::{clip_gone, disconnected_msg as gone_msg, no_answer_msg, peer_error, quote_name};
 
 impl CarriedFiles {
     /// A new connection to the host's control port carries this, for the session with `token`.
@@ -174,7 +173,7 @@ impl CarriedFiles {
         let label = label(&[], Some(&entries));
         let id = self.batch_id();
         if items.is_empty() {
-            let why = "没有可发送的文件".into();
+            let why = crate::i18n::tr("没有可发送的文件", "No files to send").into();
             self.events.push(FileEvent::Failed { dir: Dir::Send, id, label, why });
             return id;
         }
@@ -200,9 +199,11 @@ impl CarriedFiles {
         let Some(first) = paths.first() else { return };
         let first = first.trim_end_matches(['/', '\\']);
         let first = first.rsplit(['/', '\\']).next().unwrap_or(first);
+        let q = quote_name(first);
         let label = match paths.len() {
-            1 => format!("「{first}」"),
-            n => format!("「{first}」等 {n} 项"),
+            1 => q,
+            n if crate::i18n::is_en() => format!("{q} and {} more", n - 1),
+            n => format!("{q} 等 {n} 项"),
         };
         let req = self.want(Wanted::Download(label));
         let mut w = Writer::with_capacity(64);
@@ -252,9 +253,17 @@ impl CarriedFiles {
         let Some(s) = self.out.as_mut().filter(|s| s.o.id == id && s.index == index && s.at == Some(at)) else { return };
         let item = &s.o.source.items()[index];
         let bytes = match bytes {
-            Ok([]) => Err(format!("「{}」在发送过程中被修改了", item.rel)),
+            Ok([]) => Err(if crate::i18n::is_en() {
+                format!("\"{}\" changed while sending", item.rel)
+            } else {
+                format!("「{}」在发送过程中被修改了", item.rel)
+            }),
             Ok(b) => Ok(&b[..b.len().min((item.size - at) as usize)]),
-            Err(why) => Err(format!("读取「{}」出错：{why}", item.rel)),
+            Err(why) => Err(if crate::i18n::is_en() {
+                format!("Error reading \"{}\": {why}", item.rel)
+            } else {
+                format!("读取「{}」出错：{why}", item.rel)
+            }),
         };
         let bytes = match bytes {
             Ok(b) => b,
@@ -286,7 +295,7 @@ impl CarriedFiles {
         let now = now_us();
         let late: Vec<u32> = self.wants.iter().filter(|(_, (_, at))| now.saturating_sub(*at) > ANSWER_US).map(|(r, _)| *r).collect();
         for r in late {
-            self.want_failed(r, NO_ANSWER.into());
+            self.want_failed(r, no_answer_msg().into());
         }
     }
 
@@ -297,12 +306,12 @@ impl CarriedFiles {
         }
         self.queue.clear();
         self.stop_sending(Stop::Lost);
-        self.end_receiving(Err(GONE.into()));
+        self.end_receiving(Err(gone_msg().into()));
         let wants: Vec<u32> = self.wants.keys().copied().collect();
         for r in wants {
             // Downloads under way have said so already.
             if !matches!(self.wants.get(&r), Some((Wanted::Download(_), _))) {
-                self.want_failed(r, GONE.into());
+                self.want_failed(r, gone_msg().into());
             }
         }
         self.events.push(FileEvent::Closed("closed".into()));
@@ -318,7 +327,10 @@ impl CarriedFiles {
         while let Some((head, rest)) = left.split_first_chunk::<4>() {
             let len = u32::from_le_bytes(*head) as usize;
             if len == 0 || len > 1 << 21 {
-                self.refused("被控端版本较旧，不支持文件传输，请更新它");
+                self.refused(crate::i18n::tr(
+                    "被控端版本较旧，不支持文件传输，请更新它",
+                    "Host version is too old to support file transfers. Please update it.",
+                ));
                 return;
             }
             let Some((msg, rest)) = rest.split_at_checked(len) else { break };
@@ -334,7 +346,12 @@ impl CarriedFiles {
     }
 
     fn refused(&mut self, why: &str) {
-        self.events.push(FileEvent::Notice(format!("无法传输文件：{why}")));
+        let msg = if crate::i18n::is_en() {
+            format!("Cannot transfer files: {why}")
+        } else {
+            format!("无法传输文件：{why}")
+        };
+        self.events.push(FileEvent::Notice(msg));
         self.lost();
     }
 
@@ -349,11 +366,21 @@ impl CarriedFiles {
                     }
                     self.go_on();
                 }
-                Some(2) => self.refused("这个被控端（命令行版）不支持文件传输"),
-                _ => self.refused("被控端拒绝了文件连接（会话已结束？）"),
+                Some(2) => self.refused(crate::i18n::tr(
+                    "这个被控端（命令行版）不支持文件传输",
+                    "This host (CLI mode) does not support file transfers",
+                )),
+                _ => self.refused(crate::i18n::tr(
+                    "被控端拒绝了文件连接（会话已结束？）",
+                    "Host refused the file transfer connection (session ended?)",
+                )),
             },
             FILE_BATCH => {
-                self.end_receiving(Err("对方没有发完就开始了下一批".into()));
+                self.end_receiving(Err(crate::i18n::tr(
+                    "对方没有发完就开始了下一批",
+                    "Remote started a new batch before finishing the previous one",
+                )
+                .into()));
                 let (Some(id), Some(files), Some(total), Some(label)) = (r.u32(), r.u32(), r.u64(), r.str8()) else { return };
                 let (code, req) = (r.u8().unwrap_or(FILE_FOR_SAVE), r.u32().unwrap_or(0));
                 self.wants.remove(&req);
@@ -372,7 +399,11 @@ impl CarriedFiles {
                         let (Some(kind), Some(size), Some(path)) = (kind, size, path) else { return Ok(()) };
                         let clean = sanitize(&path).join("/");
                         if clean.is_empty() {
-                            return Err(format!("无效的文件名「{path}」"));
+                            return Err(if crate::i18n::is_en() {
+                                format!("Invalid file name \"{path}\"")
+                            } else {
+                                format!("无效的文件名「{path}」")
+                            });
                         }
                         if kind == 1 {
                             self.page.save(id, Save::Folder(&clean));
@@ -388,7 +419,11 @@ impl CarriedFiles {
                             Some((path, size, got)) => {
                                 *got += body.len() as u64;
                                 if got > size {
-                                    Err(format!("「{path}」收到的数据比大小多"))
+                                    Err(if crate::i18n::is_en() {
+                                        format!("Received more data than expected for \"{path}\"")
+                                    } else {
+                                        format!("「{path}」收到的数据比大小多")
+                                    })
                                 } else {
                                     self.page.save(id, Save::Data(body));
                                     Ok(())
@@ -398,7 +433,11 @@ impl CarriedFiles {
                         }
                     }
                     _ => match b.cur.take() {
-                        Some((path, want, got)) if want != got => Err(format!("「{path}」没有收完整（{} / {}）", size(got), size(want))),
+                        Some((path, want, got)) if want != got => Err(if crate::i18n::is_en() {
+                            format!("Incomplete file \"{path}\" ({} / {})", size(got), size(want))
+                        } else {
+                            format!("「{path}」没有收完整（{} / {}）", size(got), size(want))
+                        }),
                         Some(_) => {
                             self.page.save(id, Save::FileEnd);
                             Ok(())
@@ -423,10 +462,12 @@ impl CarriedFiles {
                 }
                 let why = r.str16().filter(|w| !w.is_empty());
                 self.end_receiving(match status {
-                    FILE_END_OK if self.inc.as_ref().is_some_and(|b| b.cur.is_some()) => Err("最后一个文件没有收完整".into()),
+                    FILE_END_OK if self.inc.as_ref().is_some_and(|b| b.cur.is_some()) => {
+                        Err(crate::i18n::tr("最后一个文件没有收完整", "The last file was incomplete").into())
+                    }
                     FILE_END_OK => Ok(true),
                     FILE_END_CANCELLED => Ok(false),
-                    _ => Err(why.map(|w| format!("对方电脑上{w}")).unwrap_or_else(|| "对方中止了发送".into())),
+                    _ => Err(peer_error(why, "对方中止了发送", "Remote aborted sending")),
                 });
             }
             FILE_CANCEL => {
@@ -446,14 +487,14 @@ impl CarriedFiles {
                         w.u32(req).u8(1).u32(1).u8(0).u64(png.len() as u64).u64(0).str16(CLIP_IMAGE_NAME);
                         self.message(FILE_LISTING, &w.0);
                     }
-                    None => self.cannot(req, CLIP_GONE),
+                    None => self.cannot(req, clip_gone()),
                 }
             }
             FILE_GET => {
                 let (Some(req), Some(clip), Some(index), Some(offset)) = (r.u32(), r.u32(), r.u32(), r.u64()) else { return };
                 let most = r.u64().filter(|&m| m > 0).unwrap_or(u64::MAX);
                 let Some(png) = self.picture.as_ref().filter(|(id, _)| *id == clip && matches!(index, 0 | FILE_GET_ALL)).map(|p| p.1.clone()) else {
-                    return self.cannot(req, CLIP_GONE);
+                    return self.cannot(req, clip_gone());
                 };
                 let id = self.batch_id();
                 let (code, from) = if index == 0 { (FILE_FOR_STREAM, offset.min(png.len() as u64)) } else { (FILE_FOR_FETCH, 0) };
@@ -507,7 +548,7 @@ impl CarriedFiles {
     fn enqueue(&mut self, o: Outgoing) {
         if self.closed {
             let (dir, id, label) = (Dir::Send, o.id, o.label);
-            return self.events.push(FileEvent::Failed { dir, id, label, why: GONE.into() });
+            return self.events.push(FileEvent::Failed { dir, id, label, why: gone_msg().into() });
         }
         self.queue.push_back(o);
         self.go_on();
@@ -601,11 +642,11 @@ impl CarriedFiles {
             Stop::Cancelled => FileEvent::Cancelled { dir, id, label, by_peer: false },
             Stop::PeerCancelled => FileEvent::Cancelled { dir, id, label, by_peer: true },
             Stop::PeerFailed(why) => {
-                let why = why.map(|w| format!("对方电脑上{w}")).unwrap_or_else(|| "对方停止了接收".into());
+                let why = peer_error(why, "对方停止了接收", "Remote stopped receiving");
                 FileEvent::Failed { dir, id, label, why }
             }
             Stop::Error(why) => FileEvent::Failed { dir, id, label, why },
-            Stop::Lost => FileEvent::Failed { dir, id, label, why: GONE.into() },
+            Stop::Lost => FileEvent::Failed { dir, id, label, why: gone_msg().into() },
         });
         self.go_on();
     }
@@ -622,7 +663,14 @@ impl CarriedFiles {
     fn want_failed(&mut self, req: u32, why: String) {
         match self.wants.remove(&req) {
             Some((Wanted::Dir(_), _)) => self.answers.push(Answer::Dir(Err(why))),
-            Some((Wanted::Download(label), _)) => self.events.push(FileEvent::Notice(format!("无法下载{label}：{why}"))),
+            Some((Wanted::Download(label), _)) => {
+                let msg = if crate::i18n::is_en() {
+                    format!("Cannot download {label}: {why}")
+                } else {
+                    format!("无法下载{label}：{why}")
+                };
+                self.events.push(FileEvent::Notice(msg));
+            }
             Some((Wanted::Fetch, _)) | None => {}
         }
     }

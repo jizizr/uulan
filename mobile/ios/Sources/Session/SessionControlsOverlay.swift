@@ -274,7 +274,7 @@ struct SessionControlsOverlay: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("完整显示")
+                .accessibilityLabel(UulanL10n.tr("完整显示", "Fit"))
             }
         }
         .padding(.top, l.wide ? 6 : max(l.insets.top, 8))
@@ -373,7 +373,7 @@ struct TransferBarOverlay: View {
                         Button {
                             onCancel(row.dir)
                         } label: {
-                            Text(row.cancelling ? "正在取消" : "取消")
+                            Text(row.cancelling ? UulanL10n.tr("正在取消", "Cancelling") : UulanL10n.tr("取消", "Cancel"))
                                 .font(.system(size: 12, weight: .medium))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
